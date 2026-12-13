@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#0f172a" />
+<title>TINPOS — Smart POS & NFC/QR Ordering</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #070b14;
+    --surface: #0e1525;
+    --surface-2: #151f36;
+    --surface-hover: #1c2946;
+    --ink: #f8fafc;
+    --ink-muted: #94a3b8;
+    --ink-subtle: #64748b;
+    --brand: #f59e0b;
+    --brand-ink: #090d16;
+    --mint: #10b981;
+    --danger: #ef4444;
+    --line: rgba(148, 163, 184, 0.16);
+    --line-strong: rgba(148, 163, 184, 0.28);
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 18px;
+    --font-display: "Space Grotesk", "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: var(--font-body);
+    background: radial-gradient(circle at 15% 0%, rgba(245, 158, 11, 0.08), transparent 42%),
+                radial-gradient(circle at 88% 8%, rgba(16, 185, 129, 0.07), transparent 40%),
+                var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 20px;
+    background: rgba(10, 15, 28, 0.88);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+    color: var(--brand-ink);
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 19px;
+    display: grid;
+    place-items: center;
+    letter-spacing: -0.02em;
+    box-shadow: 0 6px 18px rgba(245, 158, 11, 0.22);
+  }
+
+  .brand-name {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+  }
+
+  .brand-tagline {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  button, select, textarea, input {
+    font-family: var(--font-body);
+  }
+
+  button {
+    cursor: pointer;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    font-size: 13px;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  }
+
+  button:hover {
+    background: var(--surface-hover);
+  }
+
+  button:active {
+    transform: translateY(1px);
+  }
+
+  button.btn-primary {
+    background: var(--brand);
+    color: var(--brand-ink);
+    border-color: transparent;
+  }
+
+  button.btn-primary:hover {
+    background: #fbbf24;
+  }
+
+  .shell {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 22px 18px 48px;
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+
+  .panel-title {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    margin: 0 0 6px;
+    letter-spacing: -0.01em;
+  }
+
+  .muted {
+    color: var(--ink-muted);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.28);
+  }
+
+  .status-badge.amber {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.3);
+  }
+
+  .nav-strip {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+    padding: 6px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .nav-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--ink-muted);
+    padding: 8px 13px;
+    border-radius: var(--radius-sm);
+  }
+
+  .nav-btn.is-active {
+    background: var(--brand);
+    color: var(--brand-ink);
+    font-weight: 700;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 16px;
+  }
+
+  .field-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    margin-top: 12px;
+    margin-bottom: 5px;
+  }
+
+  input, select, textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+  }
+
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--brand);
+  }
+
+  .action-row {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+
+  .feedback {
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+
+  .link-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-top: 10px;
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    word-break: break-all;
+  }
+
+  .qr-wrap {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+    padding: 14px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .qr-wrap img {
+    width: 148px;
+    height: 148px;
+    border-radius: 10px;
+    background: #ffffff;
+    padding: 6px;
+  }
+
+  .row-card {
+    border: 1px solid var(--line);
+    background: var(--bg);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+
+  .mono-tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    background: var(--surface-2);
+    padding: 2px 7px;
+    border-radius: 6px;
+    color: #e2e8f0;
+  }
+
+  .loader-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 55vh;
+    gap: 14px;
+    color: var(--ink-muted);
+  }
+
+  .ring {
+    width: 36px;
+    height: 36px;
+    border: 3px solid rgba(148, 163, 184, 0.22);
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: spin 0.85s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .modal-scrim {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.78);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 60;
+  }
+
+  .modal-scrim.open { display: flex; }
+
+  .modal-card {
+    width: 100%;
+    max-width: 460px;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand-lockup">
+    <div class="brand-mark">T</div>
+    <div>
+      <div class="brand-name">TINPOS</div>
+      <div class="brand-tagline">Storefront, QR/NFC &amp; Shift POS</div>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <button id="dbConfigBtn" type="button">DB Config</button>
+  </div>
+</header>
+
+<main class="shell">
+  <div id="loadingView" class="loader-wrap">
+    <div class="ring"></div>
+    <div id="loadingText">Loading TINPOS...</div>
+  </div>
+  <div id="appView" style="display:none;"></div>
+</main>
+
+<div id="dbModal" class="modal-scrim" role="dialog" aria-modal="true" aria-labelledby="dbModalTitle">
+  <div class="modal-card">
+    <h2 id="dbModalTitle" class="panel-title">Supabase DB Configuration</h2>
+    <div class="muted">Enter your Supabase Project URL and publishable/anon key. Nothing is hardcoded into the frontend bundle.</div>
+    <label class="field-label" for="sbUrlInput">Supabase Project URL</label>
+    <input id="sbUrlInput" type="url" placeholder="https://your-project.supabase.co" />
+    <label class="field-label" for="sbKeyInput">Supabase Publishable / Anon Key</label>
+    <input id="sbKeyInput" type="text" placeholder="Paste your publishable or anon key" />
+    <div id="dbStatus" class="feedback"></div>
+    <div class="action-row">
+      <button id="closeDbModalBtn" type="button">Cancel</button>
+      <button id="saveDbConfigBtn" class="btn-primary" type="button">Save &amp; Connect</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const OWNER_EMAIL = "jhastintacsay@gmail.com";
+  const STORAGE_KEY = "tinpos_db_config_v1";
+  const STAFF_SESSION_KEY = "tinpos_staff_session_v1";
+
+  const dbConfigBtn = document.getElementById("dbConfigBtn");
+  const dbModal = document.getElementById("dbModal");
+  const closeDbModalBtn = document.getElementById("closeDbModalBtn");
+  const saveDbConfigBtn = document.getElementById("saveDbConfigBtn");
+  const sbUrlInput = document.getElementById("sbUrlInput");
+  const sbKeyInput = document.getElementById("sbKeyInput");
+  const dbStatus = document.getElementById("dbStatus");
+  const loadingView = document.getElementById("loadingView");
+  const loadingText = document.getElementById("loadingText");
+  const appView = document.getElementById("appView");
+
+  let supabaseClient = null;
+  let activeTab = "admin";
+  let currentSession = null;
+  let staffSession = null;
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function buildStorefrontUrl(slug) {
+    const cleanSlug = encodeURIComponent(String(slug || "").trim());
+    return `${window.location.origin}/?store=${cleanSlug}`;
+  }
+
+  function buildQrImageUrl(targetUrl) {
+    return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(targetUrl)}`;
+  }
+
+  function getConfig() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved && saved.url && saved.key) {
+        return { url: saved.url.trim(), key: saved.key.trim() };
+      }
+    } catch (e) {}
+    return { url: "", key: "" };
+  }
+
+  function setConfig(url, key) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ url: url.trim(), key: key.trim() }));
+    } catch (e) {}
+  }
+
+  function getStaffSession() {
+    try {
+      return JSON.parse(sessionStorage.getItem(STAFF_SESSION_KEY) || "null");
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setStaffSession(data) {
+    try {
+      if (data) sessionStorage.setItem(STAFF_SESSION_KEY, JSON.stringify(data));
+      else sessionStorage.removeItem(STAFF_SESSION_KEY);
+    } catch (e) {}
+    staffSession = data || null;
+  }
+
+  function openDbModal() {
+    const cfg = getConfig();
+    sbUrlInput.value = cfg.url;
+    sbKeyInput.value = cfg.key;
+    dbStatus.textContent = "";
+    dbModal.classList.add("open");
+  }
+
+  function closeDbModal() {
+    dbModal.classList.remove("open");
+  }
+
+  dbConfigBtn.addEventListener("click", openDbModal);
+  closeDbModalBtn.addEventListener("click", closeDbModal);
+  dbModal.addEventListener("click", (e) => {
+    if (e.target === dbModal) closeDbModal();
+  });
+
+  saveDbConfigBtn.addEventListener("click", async () => {
+    const url = sbUrlInput.value.trim().replace(/\/+$/, "");
+    const key = sbKeyInput.value.trim();
+    if (!url || !key) {
+      dbStatus.textContent = "Enter both a Supabase URL and key.";
+      return;
+    }
+    setConfig(url, key);
+    dbStatus.textContent = "Saved. Reconnecting...";
+    closeDbModal();
+    await initApp();
+  });
+
+  async function signInWithGoogle() {
+    if (!supabaseClient) {
+      openDbModal();
+      return;
+    }
+    const { error } = await supabaseClient.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin }
+    });
+    if (error) {
+      alert("Google sign-in error: " + error.message);
+    }
+  }
+
+  async function signOut() {
+    setStaffSession(null);
+    if (supabaseClient) {
+      await supabaseClient.auth.signOut();
+    }
+    await initApp();
+  }
+
+  async function resolveActiveStore(email) {
+    if (!supabaseClient) return null;
+    const params = new URLSearchParams(window.location.search);
+    const querySlug = (params.get("store") || "").trim().toLowerCase();
+
+    const { data, error } = await supabaseClient
+      .from("stores")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error || !data || !data.length) return null;
+
+    if (querySlug) {
+      const matched = data.find((s) => (s.slug || "").toLowerCase() === querySlug);
+      if (matched) return matched;
+    }
+
+    if (staffSession && staffSession.store_slug) {
+      const byStaff = data.find((s) => (s.slug || "").toLowerCase() === String(staffSession.store_slug).toLowerCase());
+      if (byStaff) return byStaff;
+    }
+
+    if (!email) return data[0];
+    if (email.toLowerCase() === OWNER_EMAIL.toLowerCase()) return data[0];
+    return data.find((s) => (s.admin_email || "").toLowerCase() === email.toLowerCase()) || data[0];
+  }
+
+  async function renderWorkspace() {
+    loadingView.style.display = "none";
+    appView.style.display = "block";
+
+    const cfg = getConfig();
+    const isConnected = Boolean(supabaseClient && cfg.url && cfg.key);
+    const params = new URLSearchParams(window.location.search);
+    const hasStoreQuery = Boolean((params.get("store") || "").trim());
+    const userEmail = currentSession && currentSession.user ? currentSession.user.email : null;
+    const isOwner = userEmail && userEmail.toLowerCase() === OWNER_EMAIL.toLowerCase();
+    const activeStore = isConnected ? await resolveActiveStore(userEmail) : null;
+
+    if (hasStoreQuery && !userEmail && !staffSession) {
+      activeTab = "order";
+    }
+
+    let orders = [];
+    let menuItems = [];
+    let staffList = [];
+    let subscriptions = [];
+
+    if (isConnected && activeStore) {
+      const [ordRes, menuRes, staffRes] = await Promise.all([
+        supabaseClient.from("orders").select("*").eq("store_id", activeStore.id).order("created_at", { ascending: false }).limit(25),
+        supabaseClient.from("menu_items").select("*").eq("store_id", activeStore.id).order("created_at", { ascending: false }),
+        supabaseClient.from("store_staff").select("id, staff_name, username, role, is_active").eq("store_id", activeStore.id).order("created_at", { ascending: false })
+      ]);
+      orders = ordRes.data || [];
+      menuItems = menuRes.data || [];
+      staffList = staffRes.data || [];
+    }
+
+    if (isConnected && isOwner) {
+      const subRes = await supabaseClient.from("store_subscriptions").select("*").order("updated_at", { ascending: false });
+      subscriptions = subRes.data || [];
+    }
+
+    const shiftNum = activeStore ? Number(activeStore.current_shift_number || 1) : 1;
+    const paidShiftOrders = orders.filter(
+      (o) => Number(o.shift_number) === shiftNum && o.payment_status === "paid" && o.order_status !== "cancelled"
+    );
+    const shiftProfit = paidShiftOrders.reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
+    const storefrontUrl = activeStore ? buildStorefrontUrl(activeStore.slug) : "";
+
+    appView.innerHTML = `
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <span class="status-badge ${isConnected ? "" : "amber"}">${isConnected ? "Connected" : "DB Config Needed"}</span>
+            <h2 class="panel-title" style="margin-top:8px;">TINPOS Workspace</h2>
+            <div class="muted">
+              ${
+                !isConnected
+                  ? "Open <strong>DB Config</strong> in the top bar to enter your Supabase URL and key."
+                  : userEmail
+                    ? `Signed in as <strong>${esc(userEmail)}</strong>${isOwner ? " (Platform Owner)" : ""}`
+                    : staffSession
+                      ? `Staff Portal: <strong>${esc(staffSession.staff_name)}</strong> (${esc(staffSession.role)} @ <span class="mono-tag">${esc(staffSession.store_slug)}</span>)`
+                      : "Sign in with Gmail for Store Admin/Owner or use Staff Login in Store Admin."
+              }
+            </div>
+          </div>
+          <div class="topbar-actions">
+            ${
+              !isConnected
+                ? `<button id="openDbInlineBtn" class="btn-primary" type="button">Configure Supabase</button>`
+                : userEmail || staffSession
+                  ? `<button id="signOutBtn" type="button">Sign Out</button>`
+                  : `<button id="googleLoginBtn" class="btn-primary" type="button">Continue with Gmail (Google)</button>`
+            }
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-strip" aria-label="Workspace Sections">
+        <button class="nav-btn ${activeTab === "admin" ? "is-active" : ""}" data-tab="admin" type="button">Store Admin</button>
+        <button class="nav-btn ${activeTab === "cashier" ? "is-active" : ""}" data-tab="cashier" type="button">Cashier &amp; Shift</button>
+        <button class="nav-btn ${activeTab === "inventory" ? "is-active" : ""}" data-tab="inventory" type="button">Inventory &amp; Menu</button>
+        <button class="nav-btn ${activeTab === "order" ? "is-active" : ""}" data-tab="order" type="button">Customer QR/NFC Link</button>
+        ${isOwner ? `<button class="nav-btn ${activeTab === "owner" ? "is-active" : ""}" data-tab="owner" type="button">Owner Subscriptions</button>` : ""}
+      </nav>
+
+      <div id="tabBody"></div>
+    `;
+
+    const openDbInlineBtn = document.getElementById("openDbInlineBtn");
+    if (openDbInlineBtn) openDbInlineBtn.addEventListener("click", openDbModal);
+
+    const googleLoginBtn = document.getElementById("googleLoginBtn");
+    if (googleLoginBtn) googleLoginBtn.addEventListener("click", signInWithGoogle);
+
+    const signOutBtn = document.getElementById("signOutBtn");
+    if (signOutBtn) signOutBtn.addEventListener("click", signOut);
+
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        activeTab = btn.getAttribute("data-tab");
+        await renderWorkspace();
+      });
+    });
+
+    const tabBody = document.getElementById("tabBody");
+
+    if (activeTab === "admin") {
+      tabBody.innerHTML = `
+        <div class="two-col">
+          <div class="panel">
+            <h3 class="panel-title">Store Setup &amp; Publish</h3>
+            <div class="muted">Configure store details, publish status, and ordering channels.</div>
+            <label class="field-label" for="storeNameInput">Store Name</label>
+            <input id="storeNameInput" type="text" value="${esc(activeStore ? activeStore.store_name : "")}" placeholder="ROEBS CUP BY KBS" />
+            <label class="field-label" for="storeSlugInput">Store Slug</label>
+            <input id="storeSlugInput" type="text" value="${esc(activeStore ? activeStore.slug : "")}" placeholder="roebscupbykbs" />
+            <label class="field-label" for="storeAdminEmailInput">Admin Gmail</label>
+            <input id="storeAdminEmailInput" type="email" value="${esc(activeStore ? activeStore.admin_email : (userEmail || OWNER_EMAIL))}" />
+            <div class="action-row">
+              <button id="saveStoreBtn" class="btn-primary" type="button">${activeStore ? "Save &amp; Publish Store" : "Create &amp; Publish Store"}</button>
+            </div>
+            <div id="storeFeedback" class="feedback"></div>
+            ${
+              activeStore
+                ? `
+                  <div class="link-box">
+                    <span>${esc(storefrontUrl)}</span>
+                    <button id="copyStoreUrlBtn" type="button">Copy URL</button>
+                  </div>
+                `
+                : ""
+            }
+          </div>
+
+          <div class="panel">
+            <h3 class="panel-title">Staff Accounts (Create / Reset)</h3>
+            <div class="muted">Store admins can add staff with custom names, usernames, and passwords, or reset passwords anytime.</div>
+            <label class="field-label" for="newStaffName">Staff Name</label>
+            <input id="newStaffName" type="text" placeholder="Cj Alegre" />
+            <label class="field-label" for="newStaffUsername">Login Username</label>
+            <input id="newStaffUsername" type="text" placeholder="cj_alegre" />
+            <label class="field-label" for="newStaffPassword">Password (or New Password for Reset)</label>
+            <input id="newStaffPassword" type="password" placeholder="Enter password" />
+            <label class="field-label" for="newStaffRole">Assigned Role</label>
+            <select id="newStaffRole">
+              <option value="cashier">Cashier</option>
+              <option value="inventory">Inventory</option>
+              <option value="waiter">Waiter</option>
+            </select>
+            <div class="action-row">
+              <button id="saveStaffBtn" class="btn-primary" type="button">Save Staff Account</button>
+            </div>
+            <div id="staffSaveFeedback" class="feedback"></div>
+            <div style="margin-top:12px;">
+              ${
+                staffList.length
+                  ? staffList.map((st) => `
+                      <div class="row-card">
+                        <strong>${esc(st.staff_name)}</strong> <span class="mono-tag">${esc(st.username)}</span> — <span class="status-badge amber">${esc(st.role)}</span>
+                      </div>
+                    `).join("")
+                  : `<div class="muted">No staff accounts saved for this store yet.</div>`
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 class="panel-title">Staff Portal Login</h3>
+          <div class="muted">Sign in with store slug, username, and password.</div>
+          <div class="two-col">
+            <div>
+              <label class="field-label" for="loginSlugInput">Store Slug</label>
+              <input id="loginSlugInput" type="text" value="${esc(activeStore ? activeStore.slug : "")}" placeholder="roebscupbykbs" />
+            </div>
+            <div>
+              <label class="field-label" for="loginUserInput">Username</label>
+              <input id="loginUserInput" type="text" placeholder="cj_alegre" />
+            </div>
+            <div>
+              <label class="field-label" for="loginPassInput">Password</label>
+              <input id="loginPassInput" type="password" placeholder="Password" />
+            </div>
+          </div>
+          <div class="action-row">
+            <button id="staffLoginBtn" class="btn-primary" type="button">Staff Login</button>
+          </div>
+          <div id="staffLoginFeedback" class="feedback"></div>
+        </div>
+      `;
+
+      const saveStoreBtn = document.getElementById("saveStoreBtn");
+      if (saveStoreBtn) {
+        saveStoreBtn.addEventListener("click", async () => {
+          const fb = document.getElementById("storeFeedback");
+          if (!isConnected) {
+            fb.textContent = "Connect Supabase via DB Config first.";
+            return;
+          }
+          const store_name = document.getElementById("storeNameInput").value.trim();
+          const slug = document.getElementById("storeSlugInput").value.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
+          const admin_email = document.getElementById("storeAdminEmailInput").value.trim().toLowerCase();
+          if (!store_name || !slug || !admin_email) {
+            fb.textContent = "Store name, slug, and admin Gmail are required.";
+            return;
+          }
+          const res = activeStore
+            ? await supabaseClient.from("stores").update({ store_name, slug, admin_email, is_published: true }).eq("id", activeStore.id)
+            : await supabaseClient.from("stores").insert({ store_name, slug, admin_email, is_published: true, is_open: true });
+          if (res.error) fb.textContent = "Error: " + res.error.message;
+          else {
+            fb.textContent = "Store saved and published.";
+            await renderWorkspace();
+          }
+        });
+      }
+
+      const copyStoreUrlBtn = document.getElementById("copyStoreUrlBtn");
+      if (copyStoreUrlBtn && activeStore) {
+        copyStoreUrlBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(storefrontUrl);
+            copyStoreUrlBtn.textContent = "Copied";
+          } catch (e) {}
+        });
+      }
+
+      const saveStaffBtn = document.getElementById("saveStaffBtn");
+      if (saveStaffBtn) {
+        saveStaffBtn.addEventListener("click", async () => {
+          const fb = document.getElementById("staffSaveFeedback");
+          if (!isConnected || !activeStore) {
+            fb.textContent = "Save a store and connect Supabase first.";
+            return;
+          }
+          const p_staff_name = document.getElementById("newStaffName").value.trim();
+          const p_username = document.getElementById("newStaffUsername").value.trim().toLowerCase();
+          const p_password = document.getElementById("newStaffPassword").value;
+          const p_role = document.getElementById("newStaffRole").value;
+          if (!p_staff_name || !p_username || !p_password) {
+            fb.textContent = "Enter staff name, username, and password.";
+            return;
+          }
+          const existing = staffList.find((s) => (s.username || "").toLowerCase() === p_username);
+          const { error } = await supabaseClient.rpc("admin_upsert_staff", {
+            p_store_id: activeStore.id,
+            p_staff_id: existing ? existing.id : null,
+            p_staff_name,
+            p_username,
+            p_password,
+            p_role,
+            p_is_active: true
+          });
+          if (error) fb.textContent = "Error: " + error.message;
+          else {
+            fb.textContent = existing ? "Staff password/details updated." : "Staff account created.";
+            await renderWorkspace();
+          }
+        });
+      }
+
+      const staffLoginBtn = document.getElementById("staffLoginBtn");
+      if (staffLoginBtn) {
+        staffLoginBtn.addEventListener("click", async () => {
+          const fb = document.getElementById("staffLoginFeedback");
+          if (!isConnected) {
+            fb.textContent = "Connect Supabase via DB Config first.";
+            return;
+          }
+          const p_store_slug = document.getElementById("loginSlugInput").value.trim();
+          const p_username = document.getElementById("loginUserInput").value.trim();
+          const p_password = document.getElementById("loginPassInput").value;
+          const { data, error } = await supabaseClient.rpc("verify_staff_login", { p_store_slug, p_username, p_password });
+          if (error || !data || !data.length) {
+            fb.textContent = "Invalid staff credentials.";
+            return;
+          }
+          setStaffSession(data[0]);
+          fb.textContent = `Signed in as ${data[0].staff_name} (${data[0].role}).`;
+          await renderWorkspace();
+        });
+      }
+    } else if (activeTab === "cashier") {
+      tabBody.innerHTML = `
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div>
+              <h3 class="panel-title">Shift #${shiftNum} Profit</h3>
+              <div class="muted">Paid non-cancelled orders in current shift: <strong>₱${shiftProfit.toFixed(2)}</strong> (${paidShiftOrders.length} orders)</div>
+            </div>
+            ${activeStore ? `<button id="startShiftBtn" class="btn-primary" type="button">Start New Shift</button>` : ""}
+          </div>
+          <div id="shiftFeedback" class="feedback"></div>
+        </div>
+        <div class="panel">
+          <h3 class="panel-title">Recent Orders</h3>
+          ${
+            orders.length
+              ? orders.map((o) => `
+                  <div class="row-card">
+                    <div><strong>${esc(o.claiming_code)}</strong> — ${esc(o.order_type)} — <strong>₱${Number(o.subtotal || 0).toFixed(2)}</strong></div>
+                    <div class="muted">Payment: ${esc(o.payment_status)} | Order: ${esc(o.order_status)}</div>
+                  </div>
+                `).join("")
+              : `<div class="muted">No orders recorded yet.</div>`
+          }
+        </div>
+      `;
+
+      const startShiftBtn = document.getElementById("startShiftBtn");
+      if (startShiftBtn && activeStore && isConnected) {
+        startShiftBtn.addEventListener("click", async () => {
+          const fb = document.getElementById("shiftFeedback");
+          const { data, error } = await supabaseClient.rpc("start_new_shift", { p_store_id: activeStore.id });
+          if (error) fb.textContent = "Error: " + error.message;
+          else {
+            fb.textContent = `Closed Shift #${data.closed_shift} (₱${Number(data.recorded_profit || 0).toFixed(2)}). Now on Shift #${data.new_shift_number}.`;
+            await renderWorkspace();
+          }
+        });
+      }
+    } else if (activeTab === "inventory") {
+      tabBody.innerHTML = `
+        <div class="two-col">
+          <div class="panel">
+            <h3 class="panel-title">Add Menu / Promo / Add-On</h3>
+            <label class="field-label" for="menuNameInput">Item Name</label>
+            <input id="menuNameInput" type="text" placeholder="Iced Latte" />
+            <label class="field-label" for="menuPriceInput">Price (₱)</label>
+            <input id="menuPriceInput" type="number" step="0.01" min="0" placeholder="120.00" />
+            <label class="field-label" for="menuStockInput">Stock Quantity</label>
+            <input id="menuStockInput" type="number" min="0" value="20" />
+            <div class="action-row">
+              <button id="addMenuBtn" class="btn-primary" type="button">Add Item</button>
+            </div>
+            <div id="menuFeedback" class="feedback"></div>
+          </div>
+
+          <div class="panel">
+            <h3 class="panel-title">Store Menu (${menuItems.length})</h3>
+            ${
+              menuItems.length
+                ? menuItems.map((m) => `
+                    <div class="row-card">
+                      <div><strong>${esc(m.name)}</strong> — ₱${Number(m.price || 0).toFixed(2)}</div>
+                      <div class="muted">Stock: ${Number(m.stock_qty || 0)} | Available: ${m.is_available ? "Yes" : "No"}</div>
+                    </div>
+                  `).join("")
+                : `<div class="muted">No menu items yet.</div>`
+            }
+          </div>
+        </div>
+      `;
+
+      const addMenuBtn = document.getElementById("addMenuBtn");
+      if (addMenuBtn && activeStore && isConnected) {
+        addMenuBtn.addEventListener("click", async () => {
+          const fb = document.getElementById("menuFeedback");
+          const name = document.getElementById("menuNameInput").value.trim();
+          const price = Number(document.getElementById("menuPriceInput").value || 0);
+          const stock_qty = Number(document.getElementById("menuStockInput").value || 0);
+          if (!name) {
+            fb.textContent = "Enter an item name.";
+            return;
+          }
+          const { error } = await supabaseClient.from("menu_items").insert({
+            store_id: activeStore.id,
+            name,
+            price,
+            stock_qty,
+            is_available: true
+          });
+          if (error) fb.textContent = "Error: " + error.message;
+          else {
+            fb.textContent = "Item added to store menu.";
+            await renderWorkspace();
+          }
+        });
+      }
+    } else if (activeTab === "order") {
+      tabBody.innerHTML = `
+        <div class="two-col">
+          <div class="panel">
+            <h3 class="panel-title">Frontend Storefront URL &amp; QR Code</h3>
+            ${
+              activeStore
+                ? `
+                  <div class="muted">Store: <strong>${esc(activeStore.store_name)}</strong> (<span class="mono-tag">${esc(activeStore.slug)}</span>)</div>
+                  <div class="link-box">
+                    <span>${esc(storefrontUrl)}</span>
+                    <a href="${esc(storefrontUrl)}" target="_blank" rel="noopener" style="color:var(--brand);font-size:12px;font-weight:700;">Open Link</a>
+                  </div>
+                  <div class="qr-wrap">
+                    <img src="${esc(buildQrImageUrl(storefrontUrl))}" alt="QR Code for ${esc(activeStore.store_name)}" />
+                    <div class="muted">
+                      Scan or encode this URL into your <strong>QR standee</strong> or <strong>NFC card</strong> so customers open <span class="mono-tag">?store=${esc(activeStore.slug)}</span> directly.
+                    </div>
+                  </div>
+                `
+                : `<div class="muted">Connect Supabase and create/publish a store in Store Admin to generate its frontend link and QR code.</div>`
+            }
+          </div>
+
+          <div class="panel">
+            <h3 class="panel-title">Place Customer Order</h3>
+            ${
+              activeStore
+                ? `
+                  <label class="field-label" for="custNameInput">Customer Name</label>
+                  <input id="custNameInput" type="text" placeholder="Customer" />
+                  <label class="field-label" for="orderTypeSelect">Order Type</label>
+                  <select id="orderTypeSelect">
+                    <option value="dine_in">Dine-In</option>
+                    <option value="take_out">Take-Out</option>
+                    <option value="delivery">Delivery</option>
+                  </select>
+                  <label class="field-label" for="orderSubtotalInput">Subtotal (₱)</label>
+                  <input id="orderSubtotalInput" type="number" step="0.01" min="0" value="150.00" />
+                  <div class="action-row">
+                    <button id="submitOrderBtn" class="btn-primary" type="button">Submit Order</button>
+                  </div>
+                  <div id="orderFeedback" class="feedback"></div>
+                `
+                : `<div class="muted">No active store available.</div>`
+            }
+          </div>
+        </div>
+      `;
+
+      const submitOrderBtn = document.getElementById("submitOrderBtn");
+      if (submitOrderBtn && activeStore && isConnected) {
+        submitOrderBtn.addEventListener("click", async () => {
+          const fb = document.getElementById("orderFeedback");
+          const customer_name = document.getElementById("custNameInput").value.trim() || "Walk-in";
+          const order_type = document.getElementById("orderTypeSelect").value;
+          const subtotal = Number(document.getElementById("orderSubtotalInput").value || 0);
+          const claiming_code = "TP-" + Math.random().toString(36).substring(2, 7).toUpperCase();
+          const { error } = await supabaseClient.from("orders").insert({
+            store_id: activeStore.id,
+            shift_number: shiftNum,
+            order_type,
+            claiming_code,
+            customer_name,
+            subtotal,
+            payment_status: "unpaid_counter",
+            order_status: "awaiting_payment"
+          });
+          if (error) fb.textContent = "Error: " + error.message;
+          else {
+            fb.textContent = "Order placed. Claiming code: " + claiming_code;
+            await renderWorkspace();
+          }
+        });
+      }
+    } else if (activeTab === "owner" && isOwner) {
+      tabBody.innerHTML = `
+        <div class="panel">
+          <h3 class="panel-title">Platform Owner — Store Subscriptions</h3>
+          ${
+            subscriptions.length
+              ? subscriptions.map((sub) => `
+                  <div class="row-card">
+                    <div><strong>Store:</strong> <span class="mono-tag">${esc(sub.store_id)}</span> — <span class="status-badge ${sub.status === "active" || sub.status === "trial" ? "" : "amber"}">${esc(sub.status)}</span></div>
+                    <div class="muted">Plan: ${esc(sub.plan_code)} | First Month: ₱${Number(sub.first_month_amount || 0).toFixed(2)} | Recurring: ₱${Number(sub.recurring_monthly_amount || 0).toFixed(2)}</div>
+                  </div>
+                `).join("")
+              : `<div class="muted">No store subscriptions found yet.</div>`
+          }
+        </div>
+      `;
+    }
+  }
+
+  async function initApp() {
+    loadingView.style.display = "flex";
+    appView.style.display = "none";
+    loadingText.textContent = "Loading TINPOS...";
+
+    staffSession = getStaffSession();
+    const cfg = getConfig();
+    supabaseClient = null;
+
+    if (cfg.url && cfg.key) {
+      try {
+        if (window.supabase && typeof window.supabase.createClient === "function") {
+          supabaseClient = window.supabase.createClient(cfg.url, cfg.key);
+        }
+      } catch (err) {
+        console.warn("Supabase client init warning:", err);
+      }
+    }
+
+    currentSession = null;
+    if (supabaseClient) {
+      try {
+        const { data } = await supabaseClient.auth.getSession();
+        currentSession = data ? data.session : null;
+      } catch (err) {
+        console.warn("Session check warning:", err);
+      }
+    }
+
+    await renderWorkspace();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initApp);
+  } else {
+    initApp();
+  }
+})();
+</script>
+</body>
+</html>
