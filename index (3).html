@@ -1,0 +1,2064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111827" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>TINPOS — Cloud POS & NFC/QR Ordering System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --brand-primary: #111827;
+      --brand-accent: #f59e0b;
+      --brand-bg: #f9fafb;
+      --brand-text: #111827;
+    }
+    body {
+      background-color: var(--brand-bg);
+      color: var(--brand-text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-primary {
+      background-color: var(--brand-primary);
+      color: #ffffff;
+    }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-accent {
+      background-color: var(--brand-accent);
+      color: #111827;
+      font-weight: 700;
+    }
+    .btn-accent:hover { opacity: 0.92; }
+    .border-brand { border-color: var(--brand-primary); }
+    .text-brand { color: var(--brand-primary); }
+    .bg-brand { background-color: var(--brand-primary); }
+    .bg-accent { background-color: var(--brand-accent); }
+    .hp-field { position: absolute; left: -9999px; opacity: 0; pointer-events: none; }
+    @media print {
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="bg-brand text-white shadow-md sticky top-0 z-40 no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 cursor-pointer" onclick="goHome()">
+        <div class="w-9 h-9 rounded-xl bg-accent text-gray-900 font-black flex items-center justify-center text-lg shadow">T</div>
+        <div>
+          <h1 id="nav-brand-title" class="font-extrabold text-lg tracking-tight leading-none">TINPOS</h1>
+          <p id="nav-brand-sub" class="text-[11px] text-gray-300">Smart POS &amp; NFC/QR Ordering</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btn-install-pwa" onclick="triggerPwaInstall()" class="hidden text-xs bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg font-semibold">
+          + Install App
+        </button>
+        <button onclick="openModal('modal-supabase-config')" class="text-xs bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded-lg" title="Database Connection">
+          DB Config
+        </button>
+        <span id="nav-user-badge" class="hidden text-xs bg-accent text-gray-900 font-bold px-2.5 py-1 rounded-full"></span>
+        <button id="btn-logout" onclick="logoutAll()" class="hidden text-xs bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg font-semibold">
+          Logout
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- TOAST NOTIFICATION BANNER -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4"></div>
+
+  <!-- MAIN APPLICATION CONTAINER -->
+  <main id="app-root" class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+    <div class="flex items-center justify-center py-20">
+      <div class="text-center">
+        <div class="w-10 h-10 border-4 border-gray-300 border-t-gray-900 rounded-full animate-spin mx-auto mb-3"></div>
+        <p class="text-sm text-gray-500 font-medium">Loading TINPOS...</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- FOOTER WITH PHILIPPINE LEGAL LINKS -->
+  <footer class="bg-white border-t border-gray-200 py-5 px-4 text-xs text-gray-500 no-print">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <p>&copy; <span id="footer-year"></span> TINPOS Philippines. Built for modern restaurants, cafes &amp; retail.</p>
+      <div class="flex items-center gap-4">
+        <button onclick="openModal('modal-terms')" class="hover:underline text-gray-700 font-medium">Terms &amp; Conditions</button>
+        <button onclick="openModal('modal-privacy')" class="hover:underline text-gray-700 font-medium">Privacy Policy (RA 10173)</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODALS                                                                -->
+  <!-- ===================================================================== -->
+
+  <!-- SUPABASE CONFIG MODAL -->
+  <div id="modal-supabase-config" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-gray-900">Supabase Connection</h3>
+        <button onclick="closeModal('modal-supabase-config')" class="text-gray-400 hover:text-gray-700 text-xl">&times;</button>
+      </div>
+      <p class="text-xs text-gray-600 mb-4">
+        Enter your Supabase Project URL and Publishable (anon) Key. These are saved securely in your browser and can also be hardcoded in <code>index.html</code>.
+      </p>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-gray-700 mb-1">Supabase Project URL</label>
+          <input id="cfg-sb-url" type="url" placeholder="https://your-project.supabase.co" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-700 mb-1">Supabase Publishable / Anon Key</label>
+          <input id="cfg-sb-key" type="text" placeholder="eyJhbGciOi..." class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <button onclick="saveSupabaseConfig()" class="w-full btn-primary py-2.5 rounded-xl font-bold text-sm">
+          Save &amp; Connect
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR CODE & NFC SHARE MODAL -->
+  <div id="modal-qr-share" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="text-lg font-bold text-gray-900">Store QR &amp; NFC Link</h3>
+        <button onclick="closeModal('modal-qr-share')" class="text-gray-400 hover:text-gray-700 text-xl">&times;</button>
+      </div>
+      <p class="text-xs text-gray-500 mb-4">Write this URL to your NFC cards or print the QR code for table/counter ordering.</p>
+      <div id="qr-canvas-box" class="flex justify-center p-4 bg-white border border-gray-200 rounded-xl mb-4"></div>
+      <input id="share-store-url" type="text" readonly class="w-full bg-gray-100 border border-gray-300 rounded-xl px-3 py-2 text-xs text-gray-700 mb-3" />
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="copyShareUrl()" class="btn-accent py-2 rounded-xl text-xs font-bold">Copy NFC URL</button>
+        <button onclick="printQrCard()" class="btn-primary py-2 rounded-xl text-xs font-bold">Print QR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ORDER CHAT & PAYMENT PROOF MODAL -->
+  <div id="modal-order-chat" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl flex flex-col max-h-[88vh]">
+      <div class="flex justify-between items-center border-b pb-3 mb-3">
+        <div>
+          <h3 id="chat-modal-title" class="font-bold text-gray-900">Order Chat</h3>
+          <p id="chat-modal-sub" class="text-xs text-gray-500">Send GCash / bank transfer proof or message</p>
+        </div>
+        <button onclick="closeModal('modal-order-chat')" class="text-gray-400 hover:text-gray-700 text-2xl">&times;</button>
+      </div>
+      <div id="chat-messages-list" class="flex-1 overflow-y-auto space-y-2.5 p-3 bg-gray-50 rounded-xl mb-3 min-h-[200px]"></div>
+      <form onsubmit="submitOrderChatMessage(event)" class="space-y-2">
+        <input type="text" name="website_hp" class="hp-field" tabindex="-1" autocomplete="off" />
+        <div class="flex items-center gap-2">
+          <label class="cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold px-3 py-2 rounded-xl border border-gray-300 shrink-0">
+            Attach Proof
+            <input id="chat-proof-file" type="file" accept="image/*" class="hidden" onchange="updateSelectedFileName()" />
+          </label>
+          <span id="chat-selected-file" class="text-xs text-gray-500 truncate">No image selected</span>
+        </div>
+        <div class="flex gap-2">
+          <input id="chat-message-input" type="text" placeholder="Type message or reference number..." class="flex-1 border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+          <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-sm font-bold">Send</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TERMS & CONDITIONS MODAL (PHILIPPINE LAW COMPLIANT) -->
+  <div id="modal-terms" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-3 mb-4">
+        <h3 class="text-lg font-bold text-gray-900">TINPOS Terms &amp; Conditions</h3>
+        <button onclick="closeModal('modal-terms')" class="text-gray-400 hover:text-gray-700 text-2xl">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs text-gray-700 leading-relaxed">
+        <p><strong>1. Acceptance of Terms:</strong> By accessing or using TINPOS ("Platform"), operated in the Republic of the Philippines, merchants ("Store Admins"), staff, and end-customers agree to these Terms &amp; Conditions in accordance with Republic Act No. 8792 (Electronic Commerce Act of 2000) and Republic Act No. 7394 (Consumer Act of the Philippines).</p>
+        <p><strong>2. SaaS Subscription &amp; Free Trial:</strong> New merchant stores receive a 2-day free trial. Upon trial expiration, store ordering operations pause automatically while preserving merchant catalog and shift records until an active subscription is confirmed. Plans: ₱1,299/month (Web App Only), ₱1,499 first month with 10 NFC cards (₱1,299/month thereafter), or ₱1,699 first month with 20 NFC cards (₱1,299/month thereafter). Subscription fees are non-refundable once activated.</p>
+        <p><strong>3. Merchant Responsibilities &amp; BIR Compliance:</strong> TINPOS provides operational order management and non-official thermal receipt printing for customer convenience. Merchants remain solely responsible for issuing BIR-registered Official Receipts / Sales Invoices, tax filings, food safety, and order fulfillment.</p>
+        <p><strong>4. Automated 3-Day Order File Retention:</strong> To maintain system performance and storage efficiency, completed order logs and customer payment proof attachments are automatically purged after three (3) days while aggregated daily shift profit summaries remain in merchant shift history.</p>
+        <p><strong>5. Acceptable Use &amp; Security:</strong> Automated scraping, credential stuffing, unauthorized access attempts, or fraudulent payment submissions are strictly prohibited and subject to immediate account suspension and legal action under Republic Act No. 10175 (Cybercrime Prevention Act of 2012).</p>
+        <p><strong>6. Governing Law:</strong> These Terms are governed by the laws of the Republic of the Philippines.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRIVACY POLICY MODAL (RA 10173 - DATA PRIVACY ACT OF 2012) -->
+  <div id="modal-privacy" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-3 mb-4">
+        <h3 class="text-lg font-bold text-gray-900">TINPOS Privacy Policy (RA 10173)</h3>
+        <button onclick="closeModal('modal-privacy')" class="text-gray-400 hover:text-gray-700 text-2xl">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs text-gray-700 leading-relaxed">
+        <p><strong>1. Data Privacy Compliance:</strong> TINPOS respects your privacy and processes personal information in compliance with Republic Act No. 10173 (Data Privacy Act of 2012) and its Implementing Rules and Regulations.</p>
+        <p><strong>2. Information We Collect:</strong> For Store Admins: Gmail address and store configuration. For Staff: assigned display name, username, and encrypted password hash. For Customers: table number, claiming code, and—for delivery or online payment—name, contact details, delivery address, and payment proof images.</p>
+        <p><strong>3. Purpose &amp; Automatic 3-Day Disposal:</strong> Customer order details and uploaded payment proofs are used strictly to verify payment and fulfill orders. In adherence to data minimization and storage limitation principles, detailed customer order records and payment proof images are automatically deleted after three (3) days.</p>
+        <p><strong>4. Security Measures:</strong> Data is transmitted over HTTPS/TLS, passwords are salted and hashed with bcrypt, and database access is governed by Row Level Security (RLS).</p>
+        <p><strong>5. Data Subject Rights:</strong> Users may request access, correction, or deletion of their personal data by contacting their respective merchant store or the TINPOS Data Protection contact.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONFIGURATION & SECURITY CONSTANTS
+    // =========================================================================
+    const DEFAULT_SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+    const DEFAULT_SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+    const PLATFORM_OWNER_EMAIL = "jhastintacsay@gmail.com";
+    const OWNER_GCASH_NUMBER = "09664189662";
+    const OWNER_GCASH_NAME = "Jhastin Tacsay";
+
+    let sb = null;
+    let currentAuthUser = null;
+    let currentStaffSession = null; // { staff_id, store_id, store_slug, store_name, staff_name, role, is_operational }
+    let currentStore = null;
+    let currentSubscription = null;
+    let currentOrdersCache = [];
+    let currentMenuCache = [];
+    let customerCart = [];
+    let activeCustomerOrderId = null;
+    let activeChatOrderId = null;
+    let activeChatRole = "customer";
+    let realtimeChannel = null;
+    let pollInterval = null;
+    let lastOrderCount = -1;
+    let lastActionTimestamps = {};
+    let deferredInstallPrompt = null;
+
+    // =========================================================================
+    // 2. PWA SETUP (1-TAP INSTALL ON MOBILE)
+    // =========================================================================
+    (function setupPwa() {
+      try {
+        const manifest = {
+          name: "TINPOS - Smart POS & Ordering",
+          short_name: "TINPOS",
+          start_url: window.location.href,
+          display: "standalone",
+          background_color: "#111827",
+          theme_color: "#111827",
+          icons: [
+            {
+              src: "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#111827"/><text x="96" y="132" font-size="110" font-family="Arial,sans-serif" font-weight="bold" fill="#f59e0b" text-anchor="middle">T</text></svg>'),
+              sizes: "192x192",
+              type: "image/svg+xml"
+            }
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+        const link = document.createElement("link");
+        link.rel = "manifest";
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+      } catch (e) {}
+
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        document.getElementById("btn-install-pwa").classList.remove("hidden");
+      });
+    })();
+
+    async function triggerPwaInstall() {
+      if (!deferredInstallPrompt) {
+        showToast("Tap your browser menu and select 'Add to Home Screen'.", "info");
+        return;
+      }
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      document.getElementById("btn-install-pwa").classList.add("hidden");
+    }
+
+    // =========================================================================
+    // 3. SECURITY HELPERS (XSS SANITIZATION, RATE LIMITING, THEME)
+    // =========================================================================
+    function esc(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function checkRateLimit(actionKey, cooldownMs = 2000) {
+      const now = Date.now();
+      if (lastActionTimestamps[actionKey] && now - lastActionTimestamps[actionKey] < cooldownMs) {
+        showToast("Please wait a moment before trying again.", "warn");
+        return false;
+      }
+      lastActionTimestamps[actionKey] = now;
+      return true;
+    }
+
+    function applyStoreTheme(themeObj) {
+      const t = themeObj || { primary: "#111827", accent: "#f59e0b", bg: "#f9fafb", text: "#111827" };
+      const root = document.documentElement;
+      root.style.setProperty("--brand-primary", t.primary || "#111827");
+      root.style.setProperty("--brand-accent", t.accent || "#f59e0b");
+      root.style.setProperty("--brand-bg", t.bg || "#f9fafb");
+      root.style.setProperty("--brand-text", t.text || "#111827");
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute("content", t.primary || "#111827");
+    }
+
+    function showToast(msg, type = "info") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const colors = {
+        info: "bg-gray-900 text-white",
+        success: "bg-emerald-600 text-white",
+        warn: "bg-amber-500 text-gray-900 font-bold",
+        error: "bg-red-600 text-white"
+      };
+      el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-xs pointer-events-auto transition-all`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+
+    function openModal(id) {
+      const m = document.getElementById(id);
+      if (m) { m.classList.remove("hidden"); m.classList.add("flex"); }
+    }
+
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      if (m) { m.classList.add("hidden"); m.classList.remove("flex"); }
+    }
+
+    function playOrderSound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.46);
+      } catch (e) {}
+    }
+
+    function phpMoney(val) {
+      return "₱" + Number(val || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    // =========================================================================
+    // 4. SUPABASE INITIALIZATION
+    // =========================================================================
+    function getSupabaseCreds() {
+      const url = localStorage.getItem("tinpos_sb_url") || DEFAULT_SUPABASE_URL;
+      const key = localStorage.getItem("tinpos_sb_key") || DEFAULT_SUPABASE_ANON_KEY;
+      return { url, key };
+    }
+
+    function saveSupabaseConfig() {
+      const url = document.getElementById("cfg-sb-url").value.trim();
+      const key = document.getElementById("cfg-sb-key").value.trim();
+      if (!url.startsWith("https://") || key.length < 20) {
+        showToast("Please enter a valid Supabase URL and Publishable Key.", "error");
+        return;
+      }
+      localStorage.setItem("tinpos_sb_url", url);
+      localStorage.setItem("tinpos_sb_key", key);
+      closeModal("modal-supabase-config");
+      showToast("Supabase credentials saved. Reloading...", "success");
+      setTimeout(() => window.location.reload(), 600);
+    }
+
+    function initSupabase() {
+      const { url, key } = getSupabaseCreds();
+      document.getElementById("cfg-sb-url").value = url.startsWith("https://") ? url : "";
+      document.getElementById("cfg-sb-key").value = key.length > 20 ? key : "";
+      if (!url.startsWith("https://") || key.length < 20) {
+        return false;
+      }
+      sb = window.supabase.createClient(url, key);
+      return true;
+    }
+
+    // =========================================================================
+    // 5. ROUTING & BOOTSTRAP
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", async () => {
+      document.getElementById("footer-year").textContent = new Date().getFullYear();
+      const ready = initSupabase();
+      if (!ready) {
+        renderSetupNeededView();
+        return;
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const storeSlug = params.get("store");
+      const isPreview = params.get("preview") === "1";
+
+      // Check saved staff session
+      const savedStaff = localStorage.getItem("tinpos_staff_session");
+      if (savedStaff) {
+        try { currentStaffSession = JSON.parse(savedStaff); } catch (e) {}
+      }
+
+      // Check Supabase Google OAuth session
+      const { data: { session } } = await sb.auth.getSession();
+      currentAuthUser = session?.user || null;
+
+      sb.auth.onAuthStateChange((_event, newSession) => {
+        currentAuthUser = newSession?.user || null;
+      });
+
+      // Route priority:
+      // 1. Customer ordering storefront (?store=slug)
+      if (storeSlug) {
+        await loadCustomerStorefront(storeSlug, isPreview);
+        return;
+      }
+
+      // 2. Logged-in Gmail user (either Platform Owner or Store Admin)
+      if (currentAuthUser) {
+        updateHeaderAuthUI(currentAuthUser.email);
+        if (currentAuthUser.email.toLowerCase() === PLATFORM_OWNER_EMAIL.toLowerCase()) {
+          await renderOwnerDashboard();
+        } else {
+          await renderStoreAdminDashboard();
+        }
+        return;
+      }
+
+      // 3. Logged-in Staff member
+      if (currentStaffSession) {
+        updateHeaderAuthUI(`${currentStaffSession.staff_name} (${currentStaffSession.role.toUpperCase()})`);
+        await renderStaffDashboard();
+        return;
+      }
+
+      // 4. Landing / Login Portal
+      renderLandingPortal();
+    });
+
+    function updateHeaderAuthUI(label) {
+      const badge = document.getElementById("nav-user-badge");
+      const btnLogout = document.getElementById("btn-logout");
+      badge.textContent = label;
+      badge.classList.remove("hidden");
+      btnLogout.classList.remove("hidden");
+    }
+
+    function goHome() {
+      const url = new URL(window.location.href);
+      url.search = "";
+      window.location.href = url.toString();
+    }
+
+    async function logoutAll() {
+      if (realtimeChannel && sb) sb.removeChannel(realtimeChannel);
+      if (pollInterval) clearInterval(pollInterval);
+      localStorage.removeItem("tinpos_staff_session");
+      currentStaffSession = null;
+      if (sb) await sb.auth.signOut();
+      currentAuthUser = null;
+      goHome();
+    }
+
+    // =========================================================================
+    // 6. VIEW: SUPABASE SETUP REQUIRED
+    // =========================================================================
+    function renderSetupNeededView() {
+      document.getElementById("app-root").innerHTML = `
+        <div class="max-w-lg mx-auto bg-white rounded-2xl shadow-sm border border-gray-200 p-6 text-center mt-8">
+          <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 font-black flex items-center justify-center text-xl mx-auto mb-3">!</div>
+          <h2 class="text-xl font-extrabold text-gray-900 mb-2">Connect Your Supabase Backend</h2>
+          <p class="text-sm text-gray-600 mb-5">
+            Paste your Supabase Project URL and Publishable Key to activate TINPOS.
+          </p>
+          <button onclick="openModal('modal-supabase-config')" class="btn-primary px-6 py-3 rounded-xl font-bold text-sm">
+            Enter Supabase URL &amp; Key
+          </button>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 7. VIEW: LANDING & MULTI-ROLE LOGIN PORTAL
+    // =========================================================================
+    function renderLandingPortal() {
+      applyStoreTheme(null);
+      document.getElementById("app-root").innerHTML = `
+        <div class="grid lg:grid-cols-12 gap-6 items-start mt-2">
+          <!-- HERO & PRICING -->
+          <div class="lg:col-span-7 space-y-5">
+            <div class="bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 shadow-sm">
+              <span class="inline-block bg-amber-100 text-amber-800 text-xs font-extrabold px-3 py-1 rounded-full mb-3">
+                2-DAY FREE TRIAL • NO SETUP FEES
+              </span>
+              <h2 class="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight mb-3">
+                Run Your Store &amp; NFC/QR Table Ordering in One Tab.
+              </h2>
+              <p class="text-sm text-gray-600 leading-relaxed mb-5">
+                Assign Cashiers, Inventory, and Waiters with role-locked access. Publish your custom-themed customer menu with instant QR codes and NFC card links, receive sound alerts on new orders, verify GCash proofs via live chat, and print Bluetooth thermal receipts.
+              </p>
+
+              <div class="grid sm:grid-cols-3 gap-3">
+                <div class="border border-gray-200 rounded-xl p-4 bg-gray-50">
+                  <p class="text-xs font-bold text-gray-500 uppercase">Web App Only</p>
+                  <p class="text-2xl font-black text-gray-900 mt-1">₱1,299<span class="text-xs font-normal text-gray-500">/mo</span></p>
+                  <p class="text-[11px] text-gray-600 mt-1">Full POS, QR ordering, staff roles &amp; profit shifts.</p>
+                </div>
+                <div class="border-2 border-amber-400 rounded-xl p-4 bg-amber-50/50">
+                  <p class="text-xs font-bold text-amber-800 uppercase">Starter + 10 NFC</p>
+                  <p class="text-2xl font-black text-gray-900 mt-1">₱1,499<span class="text-xs font-normal text-gray-500"> 1st mo</span></p>
+                  <p class="text-[11px] text-gray-600 mt-1">Includes 10 NFC cards, then ₱1,299/mo after.</p>
+                </div>
+                <div class="border border-gray-200 rounded-xl p-4 bg-gray-50">
+                  <p class="text-xs font-bold text-gray-500 uppercase">Pro + 20 NFC</p>
+                  <p class="text-2xl font-black text-gray-900 mt-1">₱1,699<span class="text-xs font-normal text-gray-500"> 1st mo</span></p>
+                  <p class="text-[11px] text-gray-600 mt-1">Includes 20 NFC cards, then ₱1,299/mo after.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- LOGIN CARDS -->
+          <div class="lg:col-span-5 space-y-4">
+            <!-- STORE ADMIN & OWNER GMAIL LOGIN -->
+            <div class="bg-white rounded-2xl p-6 border border-gray-200 shadow-sm">
+              <h3 class="text-base font-extrabold text-gray-900 mb-1">Store Admin &amp; Owner Login</h3>
+              <p class="text-xs text-gray-500 mb-4">Sign in with your Gmail account to manage your store or TINPOS platform.</p>
+              <button onclick="loginWithGoogle()" class="w-full btn-primary py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow">
+                <span>Continue with Gmail (Google)</span>
+              </button>
+              <p class="text-[11px] text-gray-400 mt-2 text-center">
+                TINPOS Owner access is restricted strictly to the authorized platform Gmail.
+              </p>
+            </div>
+
+            <!-- STAFF LOGIN (CASHIER / INVENTORY / WAITER) -->
+            <div class="bg-white rounded-2xl p-6 border border-gray-200 shadow-sm">
+              <h3 class="text-base font-extrabold text-gray-900 mb-1">Staff Duty Login</h3>
+              <p class="text-xs text-gray-500 mb-4">Cashier, Inventory, and Waiter accounts created by your Store Admin.</p>
+              <form onsubmit="handleStaffLogin(event)" class="space-y-3">
+                <input type="text" name="hp_staff" class="hp-field" tabindex="-1" autocomplete="off" />
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">Store Slug / ID</label>
+                  <input id="staff-login-slug" type="text" required placeholder="e.g. juan-coffee" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">Staff Username</label>
+                  <input id="staff-login-user" type="text" required placeholder="cashier1" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">Password</label>
+                  <input id="staff-login-pass" type="password" required placeholder="••••••••" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <button type="submit" class="w-full btn-accent py-2.5 rounded-xl text-sm font-bold shadow-sm">
+                  Clock In to Assigned Station
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function loginWithGoogle() {
+      if (!checkRateLimit("google_login", 3000)) return;
+      const redirectUrl = window.location.origin + window.location.pathname;
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: redirectUrl }
+      });
+      if (error) showToast(error.message, "error");
+    }
+
+    async function handleStaffLogin(e) {
+      e.preventDefault();
+      if (e.target.hp_staff && e.target.hp_staff.value) return;
+      if (!checkRateLimit("staff_login", 2000)) return;
+
+      const slug = document.getElementById("staff-login-slug").value.trim().toLowerCase();
+      const username = document.getElementById("staff-login-user").value.trim().toLowerCase();
+      const password = document.getElementById("staff-login-pass").value;
+
+      const { data, error } = await sb.rpc("verify_staff_login", {
+        p_store_slug: slug,
+        p_username: username,
+        p_password: password
+      });
+
+      if (error) {
+        showToast(error.message, "error");
+        return;
+      }
+      if (!data || data.length === 0) {
+        showToast("Invalid store slug, username, or password.", "error");
+        return;
+      }
+
+      const staff = data[0];
+      if (!staff.is_operational) {
+        showToast("Store operations are currently paused due to trial/subscription status. Contact your Store Admin.", "warn");
+        return;
+      }
+
+      currentStaffSession = staff;
+      localStorage.setItem("tinpos_staff_session", JSON.stringify(staff));
+      updateHeaderAuthUI(`${staff.staff_name} (${staff.role.toUpperCase()})`);
+      showToast(`Welcome, ${staff.staff_name}!`, "success");
+      await renderStaffDashboard();
+    }
+
+    // =========================================================================
+    // 8. VIEW: TINPOS PLATFORM OWNER DASHBOARD (jhastintacsay@gmail.com)
+    // =========================================================================
+    async function renderOwnerDashboard() {
+      if (!currentAuthUser || currentAuthUser.email.toLowerCase() !== PLATFORM_OWNER_EMAIL.toLowerCase()) {
+        showToast("Unauthorized access.", "error");
+        await logoutAll();
+        return;
+      }
+
+      const { data: stores, error } = await sb
+        .from("stores")
+        .select("*, store_subscriptions(*)")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        showToast(error.message, "error");
+        return;
+      }
+
+      const rows = (stores || []).map((s) => {
+        const sub = Array.isArray(s.store_subscriptions) ? s.store_subscriptions[0] : s.store_subscriptions;
+        const status = sub?.status || "trial";
+        const plan = sub?.plan_code || "app_only";
+        const ref = sub?.gcash_reference || "—";
+        const paidUntil = sub?.paid_until ? new Date(sub.paid_until).toLocaleDateString() : "—";
+        const trialEnds = sub?.trial_ends_at ? new Date(sub.trial_ends_at).toLocaleString() : "—";
+
+        const badgeMap = {
+          active: "bg-emerald-100 text-emerald-800",
+          trial: "bg-blue-100 text-blue-800",
+          pending_approval: "bg-amber-100 text-amber-800",
+          suspended: "bg-red-100 text-red-800",
+          on_hold: "bg-gray-200 text-gray-800",
+          expired: "bg-red-100 text-red-800"
+        };
+
+        return `
+          <tr class="border-b border-gray-100 hover:bg-gray-50">
+            <td class="py-3 px-3">
+              <div class="font-bold text-gray-900">${esc(s.store_name)}</div>
+              <div class="text-xs text-gray-500">Slug: <code>${esc(s.slug)}</code> • Admin: ${esc(s.admin_email)}</div>
+            </td>
+            <td class="py-3 px-3 text-xs">
+              <span class="font-bold uppercase">${esc(plan)}</span>
+              <div class="text-gray-500">Trial ends: ${esc(trialEnds)}</div>
+              <div class="text-gray-500">Paid until: ${esc(paidUntil)}</div>
+            </td>
+            <td class="py-3 px-3 text-xs font-mono">${esc(ref)}</td>
+            <td class="py-3 px-3">
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold ${badgeMap[status] || "bg-gray-100"}">${esc(status.toUpperCase())}</span>
+            </td>
+            <td class="py-3 px-3">
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="ownerUpdateSub('${s.id}', 'active')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-2.5 py-1 rounded-lg">
+                  Approve / Continue (30d)
+                </button>
+                <button onclick="ownerUpdateSub('${s.id}', 'on_hold')" class="bg-amber-500 hover:bg-amber-600 text-gray-900 text-xs font-bold px-2.5 py-1 rounded-lg">
+                  Hold
+                </button>
+                <button onclick="ownerUpdateSub('${s.id}', 'suspended')" class="bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-2.5 py-1 rounded-lg">
+                  Suspend
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("app-root").innerHTML = `
+        <div class="space-y-6">
+          <div class="bg-gray-900 text-white rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span class="text-xs uppercase tracking-wider text-amber-400 font-bold">TINPOS Platform Owner Control</span>
+              <h2 class="text-2xl font-black mt-1">Welcome, Jhastin Tacsay</h2>
+              <p class="text-xs text-gray-300 mt-1">GCash Collection Account: <strong>${OWNER_GCASH_NUMBER}</strong> (${OWNER_GCASH_NAME})</p>
+            </div>
+            <button onclick="runManualCleanup()" class="bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+              Run 3-Day Old Order Cleanup Now
+            </button>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+            <div class="p-4 border-b border-gray-100 flex justify-between items-center">
+              <h3 class="font-extrabold text-gray-900">Registered Merchant Stores (${(stores || []).length})</h3>
+              <button onclick="renderOwnerDashboard()" class="text-xs text-blue-600 font-bold hover:underline">Refresh</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-gray-50 text-[11px] uppercase text-gray-500 border-b">
+                    <th class="py-2.5 px-3">Store &amp; Admin</th>
+                    <th class="py-2.5 px-3">Plan &amp; Dates</th>
+                    <th class="py-2.5 px-3">GCash Ref</th>
+                    <th class="py-2.5 px-3">Status</th>
+                    <th class="py-2.5 px-3">Owner Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rows || '<tr><td colspan="5" class="p-6 text-center text-sm text-gray-500">No merchant stores registered yet.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function ownerUpdateSub(storeId, newStatus) {
+      const payload = {
+        status: newStatus,
+        updated_at: new Date().toISOString()
+      };
+      if (newStatus === "active") {
+        const next30 = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+        payload.paid_until = next30;
+        payload.is_first_month = false;
+      }
+      const { error } = await sb.from("store_subscriptions").update(payload).eq("store_id", storeId);
+      if (error) {
+        showToast(error.message, "error");
+        return;
+      }
+      showToast(`Subscription updated to ${newStatus.toUpperCase()}.`, "success");
+      await renderOwnerDashboard();
+    }
+
+    async function runManualCleanup() {
+      const { data, error } = await sb.rpc("cleanup_old_orders_3_days");
+      if (error) showToast(error.message, "error");
+      else showToast(`Cleaned up ${data || 0} orders older than 3 days.`, "success");
+    }
+
+    // =========================================================================
+    // 9. VIEW: STORE ADMIN DASHBOARD (GMAIL LOGIN)
+    // =========================================================================
+    async function renderStoreAdminDashboard() {
+      const email = currentAuthUser.email.toLowerCase();
+
+      // Find store belonging to this Gmail
+      let { data: stores, error } = await sb
+        .from("stores")
+        .select("*")
+        .ilike("admin_email", email)
+        .limit(1);
+
+      if (error) {
+        showToast(error.message, "error");
+        return;
+      }
+
+      if (!stores || stores.length === 0) {
+        renderCreateStoreForm(email);
+        return;
+      }
+
+      currentStore = stores[0];
+      // Link admin_user_id if transferred from previous admin Gmail
+      if (!currentStore.admin_user_id) {
+        await sb.from("stores").update({ admin_user_id: currentAuthUser.id }).eq("id", currentStore.id);
+      }
+
+      applyStoreTheme(currentStore.theme);
+      document.getElementById("nav-brand-title").textContent = currentStore.store_name;
+      document.getElementById("nav-brand-sub").textContent = "Store Admin Dashboard";
+
+      // Load subscription, staff, shift logs, and current shift orders
+      const [subRes, staffRes, shiftsRes, ordersRes] = await Promise.all([
+        sb.from("store_subscriptions").select("*").eq("store_id", currentStore.id).single(),
+        sb.from("store_staff").select("id, staff_name, username, role, is_active").eq("store_id", currentStore.id).order("created_at"),
+        sb.from("shift_logs").select("*").eq("store_id", currentStore.id).order("shift_number", { ascending: false }).limit(15),
+        sb.from("orders").select("subtotal, payment_status, order_status").eq("store_id", currentStore.id).eq("shift_number", currentStore.current_shift_number)
+      ]);
+
+      currentSubscription = subRes.data;
+      const staffList = staffRes.data || [];
+      const shiftLogs = shiftsRes.data || [];
+      const activeShiftOrders = ordersRes.data || [];
+
+      const currentShiftProfit = activeShiftOrders
+        .filter((o) => o.payment_status === "paid" && o.order_status !== "cancelled")
+        .reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
+
+      const isOperational = checkSubOperationalClient(currentSubscription);
+      const storefrontUrl = `${window.location.origin}${window.location.pathname}?store=${encodeURIComponent(currentStore.slug)}`;
+
+      document.getElementById("app-root").innerHTML = `
+        <div class="space-y-6">
+          <!-- SUBSCRIPTION STATUS & BILLING BANNER -->
+          ${renderSubscriptionBanner(currentSubscription, isOperational)}
+
+          <!-- TOP STORE CONTROLS & DAILY SHIFT PROFIT -->
+          <div class="grid lg:grid-cols-3 gap-4">
+            <!-- STORE STATUS & PUBLISH -->
+            <div class="bg-white rounded-2xl p-5 border border-gray-200 shadow-sm space-y-4">
+              <div class="flex justify-between items-start">
+                <div>
+                  <span class="text-[11px] font-bold uppercase text-gray-400">Storefront &amp; Ordering</span>
+                  <h2 class="text-xl font-black text-gray-900">${esc(currentStore.store_name)}</h2>
+                  <p class="text-xs text-gray-500">Slug: <code>${esc(currentStore.slug)}</code></p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-xs font-bold ${currentStore.is_published ? "bg-emerald-100 text-emerald-800" : "bg-gray-200 text-gray-700"}">
+                  ${currentStore.is_published ? "PUBLISHED" : "DRAFT"}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <label class="flex items-center justify-between p-2.5 border rounded-xl cursor-pointer">
+                  <span class="font-semibold">Store Open</span>
+                  <input type="checkbox" ${currentStore.is_open ? "checked" : ""} onchange="toggleStoreFlag('is_open', this.checked)" />
+                </label>
+                <label class="flex items-center justify-between p-2.5 border rounded-xl cursor-pointer">
+                  <span class="font-semibold">Dine-In</span>
+                  <input type="checkbox" ${currentStore.allow_dinein ? "checked" : ""} onchange="toggleStoreFlag('allow_dinein', this.checked)" />
+                </label>
+                <label class="flex items-center justify-between p-2.5 border rounded-xl cursor-pointer">
+                  <span class="font-semibold">Take-Out</span>
+                  <input type="checkbox" ${currentStore.allow_takeout ? "checked" : ""} onchange="toggleStoreFlag('allow_takeout', this.checked)" />
+                </label>
+                <label class="flex items-center justify-between p-2.5 border rounded-xl cursor-pointer">
+                  <span class="font-semibold">Delivery</span>
+                  <input type="checkbox" ${currentStore.allow_delivery ? "checked" : ""} onchange="toggleStoreFlag('allow_delivery', this.checked)" />
+                </label>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <a href="${storefrontUrl}&preview=1" target="_blank" class="text-center border border-gray-300 hover:bg-gray-50 py-2.5 rounded-xl text-xs font-bold">
+                  Preview Storefront
+                </a>
+                <button onclick="publishStoreAndShowQr()" class="btn-accent py-2.5 rounded-xl text-xs font-bold shadow-sm">
+                  ${currentStore.is_published ? "QR &amp; NFC Link" : "Publish Store"}
+                </button>
+              </div>
+            </div>
+
+            <!-- DAILY SHIFT & PROFITS -->
+            <div class="bg-white rounded-2xl p-5 border border-gray-200 shadow-sm flex flex-col justify-between">
+              <div>
+                <div class="flex justify-between items-center">
+                  <span class="text-[11px] font-bold uppercase text-gray-400">Active Shift #${currentStore.current_shift_number} Profit</span>
+                  <button onclick="runManualCleanup()" class="text-[11px] text-gray-500 hover:underline">3-Day Cleanup</button>
+                </div>
+                <p class="text-3xl font-black text-emerald-600 mt-2">${phpMoney(currentShiftProfit)}</p>
+                <p class="text-xs text-gray-500 mt-1">
+                  Paid orders this shift: <strong>${activeShiftOrders.filter(o => o.payment_status === "paid").length}</strong>
+                </p>
+              </div>
+              <div class="mt-4 pt-3 border-t border-gray-100">
+                <button onclick="handleStartNewShift()" class="w-full btn-primary py-2.5 rounded-xl text-xs font-bold">
+                  Start New Shift (Record Profit &amp; Reset to ₱0)
+                </button>
+              </div>
+            </div>
+
+            <!-- STORE THEME & SETTINGS -->
+            <div class="bg-white rounded-2xl p-5 border border-gray-200 shadow-sm space-y-3">
+              <span class="text-[11px] font-bold uppercase text-gray-400">Store Theme &amp; Identity</span>
+              <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Store Name</label>
+                <input id="admin-store-name" type="text" value="${esc(currentStore.store_name)}" class="w-full border border-gray-300 rounded-xl px-3 py-1.5 text-sm" />
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <div>
+                  <label class="block text-[11px] text-gray-600">Primary</label>
+                  <input id="theme-primary" type="color" value="${esc(currentStore.theme?.primary || "#111827")}" class="w-full h-9 rounded cursor-pointer" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-gray-600">Accent</label>
+                  <input id="theme-accent" type="color" value="${esc(currentStore.theme?.accent || "#f59e0b")}" class="w-full h-9 rounded cursor-pointer" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-gray-600">Background</label>
+                  <input id="theme-bg" type="color" value="${esc(currentStore.theme?.bg || "#f9fafb")}" class="w-full h-9 rounded cursor-pointer" />
+                </div>
+              </div>
+              <button onclick="saveStoreThemeAndName()" class="w-full btn-primary py-2 rounded-xl text-xs font-bold">
+                Save Store Name &amp; Theme
+              </button>
+            </div>
+          </div>
+
+          <!-- STAFF MANAGEMENT (CASHIER, INVENTORY, WAITER) & PASSWORD RESET -->
+          <div class="grid lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-5 bg-white rounded-2xl p-5 border border-gray-200 shadow-sm">
+              <h3 class="font-extrabold text-gray-900 mb-1">Assign / Reset Staff Account</h3>
+              <p class="text-xs text-gray-500 mb-4">Staff can only access their assigned role (Cashier, Inventory, or Waiter).</p>
+              <form onsubmit="handleUpsertStaff(event)" class="space-y-3">
+                <input id="edit-staff-id" type="hidden" value="" />
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">Staff Full Name</label>
+                  <input id="staff-name" type="text" required placeholder="e.g. Maria Santos" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Role / Station</label>
+                    <select id="staff-role" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm">
+                      <option value="cashier">Cashier (Orders &amp; Chat)</option>
+                      <option value="inventory">Inventory (Menu &amp; Promos)</option>
+                      <option value="waiter">Waiter (Serving &amp; Tables)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Login Username</label>
+                    <input id="staff-username" type="text" required placeholder="cashier1" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">Custom Password (or New Password to Reset)</label>
+                  <input id="staff-password" type="password" placeholder="Enter password" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div class="flex gap-2">
+                  <button type="submit" class="flex-1 btn-primary py-2.5 rounded-xl text-xs font-bold">Save Staff</button>
+                  <button type="button" onclick="resetStaffForm()" class="px-3 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold">Clear</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="lg:col-span-7 bg-white rounded-2xl p-5 border border-gray-200 shadow-sm">
+              <h3 class="font-extrabold text-gray-900 mb-3">Assigned Staff Roster</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="border-b text-gray-500 uppercase text-[11px]">
+                      <th class="py-2">Name</th>
+                      <th class="py-2">Username</th>
+                      <th class="py-2">Assigned Role</th>
+                      <th class="py-2">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${staffList.map(st => `
+                      <tr class="border-b border-gray-100">
+                        <td class="py-2.5 font-bold">${esc(st.staff_name)}</td>
+                        <td class="py-2.5 font-mono">${esc(st.username)}</td>
+                        <td class="py-2.5 uppercase font-bold text-indigo-700">${esc(st.role)}</td>
+                        <td class="py-2.5">
+                          <button onclick="fillStaffEdit('${st.id}', '${esc(st.staff_name)}', '${esc(st.username)}', '${st.role}')" class="text-blue-600 font-bold hover:underline mr-2">
+                            Edit / Reset Password
+                          </button>
+                        </td>
+                      </tr>
+                    `).join("") || '<tr><td colspan="4" class="py-6 text-center text-gray-400">No staff assigned yet.</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- PAST SHIFT PROFITS & ADMIN GMAIL TRANSFER -->
+          <div class="grid lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-7 bg-white rounded-2xl p-5 border border-gray-200 shadow-sm">
+              <h3 class="font-extrabold text-gray-900 mb-3">Past Shift Profit History</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="border-b text-gray-500 uppercase text-[11px]">
+                      <th class="py-2">Shift #</th>
+                      <th class="py-2">Closed Date</th>
+                      <th class="py-2">Paid Orders</th>
+                      <th class="py-2">Recorded Profit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${shiftLogs.map(sh => `
+                      <tr class="border-b border-gray-100">
+                        <td class="py-2.5 font-bold">Shift #${sh.shift_number}</td>
+                        <td class="py-2.5 text-gray-500">${new Date(sh.ended_at).toLocaleString()}</td>
+                        <td class="py-2.5">${sh.total_orders}</td>
+                        <td class="py-2.5 font-black text-emerald-700">${phpMoney(sh.total_profit)}</td>
+                      </tr>
+                    `).join("") || '<tr><td colspan="4" class="py-5 text-center text-gray-400">No closed shifts yet. Click "Start New Shift" at end of day.</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 bg-white rounded-2xl p-5 border border-gray-200 shadow-sm">
+              <h3 class="font-extrabold text-gray-900 mb-1">Replace Store Admin Gmail</h3>
+              <p class="text-xs text-gray-500 mb-3">
+                Transfer store ownership to another Gmail account. All menu items, staff, and shift history stay intact.
+              </p>
+              <form onsubmit="handleAdminReplacement(event)" class="space-y-3">
+                <input id="new-admin-gmail" type="email" required placeholder="newowner@gmail.com" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+                <button type="submit" class="w-full bg-gray-900 hover:bg-black text-white py-2.5 rounded-xl text-xs font-bold">
+                  Transfer Admin Access to New Gmail
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function checkSubOperationalClient(sub) {
+      if (!sub) return false;
+      if (["suspended", "on_hold", "expired"].includes(sub.status)) return false;
+      const now = Date.now();
+      if (sub.status === "active") {
+        return !sub.paid_until || new Date(sub.paid_until).getTime() > now;
+      }
+      if (sub.status === "trial") {
+        return new Date(sub.trial_ends_at).getTime() > now;
+      }
+      return false;
+    }
+
+    function renderSubscriptionBanner(sub, isOperational) {
+      if (!sub) return "";
+      const trialEndStr = new Date(sub.trial_ends_at).toLocaleString();
+      const paidUntilStr = sub.paid_until ? new Date(sub.paid_until).toLocaleDateString() : "";
+
+      return `
+        <div class="rounded-2xl p-5 border ${isOperational ? "bg-white border-gray-200" : "bg-red-50 border-red-300"} shadow-sm">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold uppercase ${isOperational ? "bg-emerald-100 text-emerald-800" : "bg-red-600 text-white"}">
+                  ${esc(sub.status.replace("_", " "))}
+                </span>
+                <span class="text-xs font-bold text-gray-600">
+                  ${sub.status === "trial" ? `2-Day Free Trial ends: ${trialEndStr}` : paidUntilStr ? `Active until: ${paidUntilStr}` : ""}
+                </span>
+              </div>
+              <p class="text-xs text-gray-700 mt-1.5">
+                ${isOperational
+                  ? `Pay via GCash to <strong>${OWNER_GCASH_NUMBER} (${OWNER_GCASH_NAME})</strong> to renew or order NFC cards.`
+                  : "<strong>Operations Paused:</strong> Your 2-day trial or subscription has ended/paused. All your store data is safely saved—submit your GCash payment below to resume."}
+              </p>
+            </div>
+
+            <form onsubmit="submitSubscriptionPayment(event)" class="flex flex-wrap items-center gap-2">
+              <select id="sub-plan-select" class="border border-gray-300 rounded-xl px-3 py-2 text-xs font-semibold bg-white">
+                <option value="app_only" ${sub.plan_code === "app_only" ? "selected" : ""}>₱1,299/mo — Web App Only</option>
+                <option value="nfc_10" ${sub.plan_code === "nfc_10" ? "selected" : ""}>₱1,499 1st mo (10 NFC) → ₱1,299/mo</option>
+                <option value="nfc_20" ${sub.plan_code === "nfc_20" ? "selected" : ""}>₱1,699 1st mo (20 NFC) → ₱1,299/mo</option>
+              </select>
+              <input id="sub-gcash-ref" type="text" required placeholder="GCash Ref #" value="${esc(sub.gcash_reference || "")}" class="border border-gray-300 rounded-xl px-3 py-2 text-xs w-36" />
+              <button type="submit" class="btn-accent px-4 py-2 rounded-xl text-xs font-bold">
+                Submit GCash Ref
+              </button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    async function submitSubscriptionPayment(e) {
+      e.preventDefault();
+      const planCode = document.getElementById("sub-plan-select").value;
+      const ref = document.getElementById("sub-gcash-ref").value.trim();
+      const firstAmounts = { app_only: 1299, nfc_10: 1499, nfc_20: 1699 };
+
+      const { error } = await sb.from("store_subscriptions").update({
+        plan_code: planCode,
+        first_month_amount: firstAmounts[planCode] || 1299,
+        gcash_reference: ref,
+        gcash_submitted_at: new Date().toISOString(),
+        status: currentSubscription.status === "active" ? "active" : "pending_approval",
+        updated_at: new Date().toISOString()
+      }).eq("store_id", currentStore.id);
+
+      if (error) showToast(error.message, "error");
+      else {
+        showToast("GCash reference submitted! TINPOS Owner will verify and activate shortly.", "success");
+        await renderStoreAdminDashboard();
+      }
+    }
+
+    function renderCreateStoreForm(email) {
+      document.getElementById("app-root").innerHTML = `
+        <div class="max-w-md mx-auto bg-white rounded-2xl p-6 border border-gray-200 shadow-sm mt-6">
+          <span class="text-xs font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full">2-Day Free Trial Included</span>
+          <h2 class="text-xl font-black text-gray-900 mt-3 mb-1">Create Your TINPOS Store</h2>
+          <p class="text-xs text-gray-500 mb-4">Logged in as <strong>${esc(email)}</strong></p>
+          <form onsubmit="handleCreateStore(event)" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 mb-1">Store Name</label>
+              <input id="new-store-name" type="text" required placeholder="e.g. Kapehan ni Juan" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 mb-1">Unique Store URL Slug (letters &amp; hyphens)</label>
+              <input id="new-store-slug" type="text" required pattern="[a-z0-9-]+" placeholder="e.g. kapehan-ni-juan" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <button type="submit" class="w-full btn-primary py-3 rounded-xl font-bold text-sm">
+              Launch My Store (Start 2-Day Trial)
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    async function handleCreateStore(e) {
+      e.preventDefault();
+      const name = document.getElementById("new-store-name").value.trim();
+      const slug = document.getElementById("new-store-slug").value.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
+      const { error } = await sb.from("stores").insert({
+        store_name: name,
+        slug: slug,
+        admin_email: currentAuthUser.email.toLowerCase(),
+        admin_user_id: currentAuthUser.id
+      });
+      if (error) {
+        showToast(error.message, "error");
+        return;
+      }
+      showToast("Store created! Your 2-day free trial has started.", "success");
+      await renderStoreAdminDashboard();
+    }
+
+    async function toggleStoreFlag(field, val) {
+      const { error } = await sb.from("stores").update({ [field]: val, updated_at: new Date().toISOString() }).eq("id", currentStore.id);
+      if (error) showToast(error.message, "error");
+      else {
+        currentStore[field] = val;
+        showToast("Store setting updated.", "success");
+      }
+    }
+
+    async function saveStoreThemeAndName() {
+      const store_name = document.getElementById("admin-store-name").value.trim();
+      const theme = {
+        primary: document.getElementById("theme-primary").value,
+        accent: document.getElementById("theme-accent").value,
+        bg: document.getElementById("theme-bg").value,
+        text: "#111827"
+      };
+      const { error } = await sb.from("stores").update({ store_name, theme, updated_at: new Date().toISOString() }).eq("id", currentStore.id);
+      if (error) showToast(error.message, "error");
+      else {
+        showToast("Store theme & name updated!", "success");
+        await renderStoreAdminDashboard();
+      }
+    }
+
+    async function publishStoreAndShowQr() {
+      if (!currentStore.is_published) {
+        const { error } = await sb.from("stores").update({ is_published: true }).eq("id", currentStore.id);
+        if (error) { showToast(error.message, "error"); return; }
+        currentStore.is_published = true;
+      }
+      const shareUrl = `${window.location.origin}${window.location.pathname}?store=${encodeURIComponent(currentStore.slug)}`;
+      document.getElementById("share-store-url").value = shareUrl;
+      const qrBox = document.getElementById("qr-canvas-box");
+      qrBox.innerHTML = "";
+      new QRCode(qrBox, { text: shareUrl, width: 180, height: 180 });
+      openModal("modal-qr-share");
+    }
+
+    function copyShareUrl() {
+      const input = document.getElementById("share-store-url");
+      input.select();
+      navigator.clipboard.writeText(input.value);
+      showToast("NFC / Ordering URL copied!", "success");
+    }
+
+    function printQrCard() {
+      const qrHtml = document.getElementById("qr-canvas-box").innerHTML;
+      const w = window.open("", "_blank", "width=400,height=500");
+      w.document.write(`<html><body style="text-align:center;font-family:sans-serif;padding:24px;"><h2>${esc(currentStore.store_name)}</h2><p>Scan QR or Tap NFC to Order</p><div style="display:inline-block;margin:16px;">${qrHtml}</div><script>window.print();<\/script></body></html>`);
+      w.document.close();
+    }
+
+    async function handleUpsertStaff(e) {
+      e.preventDefault();
+      const staffId = document.getElementById("edit-staff-id").value || null;
+      const staffName = document.getElementById("staff-name").value.trim();
+      const username = document.getElementById("staff-username").value.trim().toLowerCase();
+      const password = document.getElementById("staff-password").value;
+      const role = document.getElementById("staff-role").value;
+
+      const { error } = await sb.rpc("admin_upsert_staff", {
+        p_store_id: currentStore.id,
+        p_staff_id: staffId,
+        p_staff_name: staffName,
+        p_username: username,
+        p_password: password || null,
+        p_role: role,
+        p_is_active: true
+      });
+
+      if (error) showToast(error.message, "error");
+      else {
+        showToast("Staff account saved!", "success");
+        await renderStoreAdminDashboard();
+      }
+    }
+
+    function fillStaffEdit(id, name, username, role) {
+      document.getElementById("edit-staff-id").value = id;
+      document.getElementById("staff-name").value = name;
+      document.getElementById("staff-username").value = username;
+      document.getElementById("staff-role").value = role;
+      document.getElementById("staff-password").value = "";
+      document.getElementById("staff-password").focus();
+      showToast("Editing staff—enter a new password to reset or leave blank to keep.", "info");
+    }
+
+    function resetStaffForm() {
+      document.getElementById("edit-staff-id").value = "";
+      document.getElementById("staff-name").value = "";
+      document.getElementById("staff-username").value = "";
+      document.getElementById("staff-password").value = "";
+    }
+
+    async function handleStartNewShift() {
+      if (!confirm("Close current shift, record its profit to history, and reset active shift profit to ₱0.00?")) return;
+      const { data, error } = await sb.rpc("start_new_shift", { p_store_id: currentStore.id });
+      if (error) showToast(error.message, "error");
+      else {
+        await sb.rpc("cleanup_old_orders_3_days");
+        showToast(`Shift #${data.closed_shift} closed (${phpMoney(data.recorded_profit)}). Now on Shift #${data.new_shift_number}.`, "success");
+        await renderStoreAdminDashboard();
+      }
+    }
+
+    async function handleAdminReplacement(e) {
+      e.preventDefault();
+      const newEmail = document.getElementById("new-admin-gmail").value.trim().toLowerCase();
+      if (!confirm(`Transfer store ownership to ${newEmail}? You will be signed out of this store's Admin Dashboard.`)) return;
+      const { error } = await sb.rpc("admin_transfer_ownership", {
+        p_store_id: currentStore.id,
+        p_new_admin_email: newEmail
+      });
+      if (error) showToast(error.message, "error");
+      else {
+        showToast("Admin ownership transferred!", "success");
+        await logoutAll();
+      }
+    }
+
+    // =========================================================================
+    // 10. VIEW: ROLE-ISOLATED STAFF DASHBOARDS (CASHIER / INVENTORY / WAITER)
+    // =========================================================================
+    async function renderStaffDashboard() {
+      const { data: store } = await sb.from("stores").select("*").eq("id", currentStaffSession.store_id).single();
+      if (!store) { await logoutAll(); return; }
+      currentStore = store;
+      applyStoreTheme(store.theme);
+      document.getElementById("nav-brand-title").textContent = store.store_name;
+      document.getElementById("nav-brand-sub").textContent = `${currentStaffSession.role.toUpperCase()} STATION • ${currentStaffSession.staff_name}`;
+
+      if (currentStaffSession.role === "cashier") {
+        await renderCashierStation();
+      } else if (currentStaffSession.role === "inventory") {
+        await renderInventoryStation();
+      } else if (currentStaffSession.role === "waiter") {
+        await renderWaiterStation();
+      }
+    }
+
+    // --- 10A. CASHIER STATION (ORDERS, SOUND ALERTS, CHAT, BLUETOOTH PRINT) ---
+    async function renderCashierStation() {
+      document.getElementById("app-root").innerHTML = `
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-black text-gray-900">Cashier Order &amp; Payment Queue</h2>
+              <p class="text-xs text-gray-500">Payment-First Workflow • Sound alerts active for new orders</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="playOrderSound()" class="border border-gray-300 px-3 py-2 rounded-xl text-xs font-bold hover:bg-gray-50">
+                Test Sound
+              </button>
+              <button onclick="connectBluetoothPrinter()" id="btn-bt-printer" class="btn-primary px-3.5 py-2 rounded-xl text-xs font-bold">
+                Connect Bluetooth Printer
+              </button>
+            </div>
+          </div>
+
+          <div id="cashier-orders-grid" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      `;
+
+      await refreshCashierOrders(false);
+      if (pollInterval) clearInterval(pollInterval);
+      pollInterval = setInterval(() => refreshCashierOrders(true), 5000);
+    }
+
+    async function refreshCashierOrders(notifyOnIncrease) {
+      const { data: orders, error } = await sb
+        .from("orders")
+        .select("*, order_items(*)")
+        .eq("store_id", currentStore.id)
+        .eq("shift_number", currentStore.current_shift_number)
+        .neq("order_status", "cancelled")
+        .order("created_at", { ascending: false });
+
+      if (error) return;
+      currentOrdersCache = orders || [];
+
+      if (notifyOnIncrease && lastOrderCount !== -1 && currentOrdersCache.length > lastOrderCount) {
+        playOrderSound();
+        showToast("New customer order received!", "warn");
+      }
+      lastOrderCount = currentOrdersCache.length;
+
+      const grid = document.getElementById("cashier-orders-grid");
+      if (!grid) return;
+
+      grid.innerHTML = currentOrdersCache.map((o) => {
+        const isPaid = o.payment_status === "paid";
+        const itemsHtml = (o.order_items || []).map(i => `
+          <div class="flex justify-between text-xs py-0.5">
+            <span>${i.quantity}x ${esc(i.item_name)}</span>
+            <span class="font-semibold">${phpMoney(i.line_total)}</span>
+          </div>
+        `).join("");
+
+        return `
+          <div class="bg-white rounded-2xl p-4 border-2 ${isPaid ? "border-emerald-300" : "border-amber-400"} shadow-sm flex flex-col justify-between">
+            <div>
+              <div class="flex justify-between items-start gap-2 mb-2">
+                <div>
+                  <span class="text-xs font-black uppercase px-2 py-0.5 rounded bg-gray-900 text-white">
+                    #${esc(o.claiming_code)}
+                  </span>
+                  <span class="text-xs font-bold uppercase ml-1 text-gray-600">
+                    ${esc(o.order_type.replace("_", " "))} ${o.table_number ? `• Table ${esc(o.table_number)}` : ""}
+                  </span>
+                </div>
+                <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full ${isPaid ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}">
+                  ${esc(o.payment_status.replace("_", " ").toUpperCase())}
+                </span>
+              </div>
+
+              ${o.customer_name ? `<p class="text-xs text-gray-600">Customer: <strong>${esc(o.customer_name)}</strong> (${esc(o.customer_contact || "")})</p>` : ""}
+              ${o.delivery_address ? `<p class="text-xs text-gray-500 mb-2">Address: ${esc(o.delivery_address)}</p>` : ""}
+
+              <div class="border-t border-b border-gray-100 my-2 py-2 space-y-1">
+                ${itemsHtml}
+              </div>
+
+              <div class="flex justify-between items-center font-black text-sm mb-3">
+                <span>Total</span>
+                <span>${phpMoney(o.subtotal)}</span>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs bg-gray-50 px-3 py-1.5 rounded-lg">
+                <span>Status: <strong class="uppercase">${esc(o.order_status.replace("_", " "))}</strong></span>
+                <button onclick="openOrderChatModal('${o.id}', '#${esc(o.claiming_code)}', 'cashier')" class="text-blue-600 font-bold hover:underline">
+                  Chat / Proof
+                </button>
+              </div>
+
+              <div class="grid grid-cols-2 gap-1.5 text-xs">
+                ${!isPaid ? `
+                  <button onclick="cashierSetOrderState('${o.id}', 'paid', 'preparing')" class="col-span-2 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-xl font-bold">
+                    Verify Paid &amp; Start Preparing
+                  </button>
+                ` : ""}
+                ${o.order_status === "preparing" ? `
+                  <button onclick="cashierSetOrderState('${o.id}', 'paid', 'ready')" class="bg-blue-600 text-white py-2 rounded-xl font-bold">
+                    Mark Ready
+                  </button>
+                ` : ""}
+                ${o.order_status === "ready" ? `
+                  <button onclick="cashierSetOrderState('${o.id}', 'paid', 'served_or_completed')" class="bg-gray-900 text-white py-2 rounded-xl font-bold">
+                    Complete Order
+                  </button>
+                ` : ""}
+                <button onclick="printBluetoothReceipt('${o.id}')" class="border border-gray-300 hover:bg-gray-50 py-2 rounded-xl font-bold ${!isPaid ? "col-span-2" : ""}">
+                  Print Receipt
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("") || '<div class="col-span-full text-center py-12 text-sm text-gray-500 bg-white rounded-2xl border">No active orders in this shift yet.</div>';
+    }
+
+    async function cashierSetOrderState(orderId, paymentStatus, orderStatus) {
+      const { error } = await sb.from("orders").update({
+        payment_status: paymentStatus,
+        order_status: orderStatus,
+        updated_at: new Date().toISOString()
+      }).eq("id", orderId);
+
+      if (error) showToast(error.message, "error");
+      else {
+        showToast(`Order marked ${orderStatus.toUpperCase()}.`, "success");
+        await refreshCashierOrders(false);
+      }
+    }
+
+    // --- WEB BLUETOOTH THERMAL ESC/POS RECEIPT PRINTING ---
+    let btCharacteristic = null;
+    async function connectBluetoothPrinter() {
+      if (!navigator.bluetooth) {
+        showToast("Web Bluetooth is supported on Chrome/Edge Android & Desktop.", "warn");
+        return;
+      }
+      try {
+        const device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: ["000018f0-0000-1000-8000-00805f9b34fb", "49535343-fe7d-4ae5-8fa9-9fafd205e455"]
+        });
+        const server = await device.gatt.connect();
+        const services = await server.getPrimaryServices();
+        for (const svc of services) {
+          const chars = await svc.getCharacteristics();
+          for (const ch of chars) {
+            if (ch.properties.write || ch.properties.writeWithoutResponse) {
+              btCharacteristic = ch;
+              break;
+            }
+          }
+          if (btCharacteristic) break;
+        }
+        document.getElementById("btn-bt-printer").textContent = "Printer Connected";
+        showToast("Bluetooth thermal printer connected!", "success");
+      } catch (err) {
+        showToast("Printer connection cancelled or failed.", "warn");
+      }
+    }
+
+    async function printBluetoothReceipt(orderId) {
+      const order = currentOrdersCache.find((o) => o.id === orderId);
+      if (!order) return;
+
+      const lines = [
+        "@", // Initialize ESC/POS
+        "a", // Center
+        `${currentStore.store_name}
+`,
+        `CLAIMING #: ${order.claiming_code}
+`,
+        `${order.order_type.toUpperCase()}${order.table_number ? " - TABLE " + order.table_number : ""}
+`,
+        "--------------------------------
+",
+        "a ", // Left
+        ...(order.order_items || []).map(i => `${i.quantity}x ${i.item_name}  PHP ${Number(i.line_total).toFixed(2)}
+`),
+        "--------------------------------
+",
+        `TOTAL: PHP ${Number(order.subtotal).toFixed(2)}
+`,
+        `PAYMENT: ${order.payment_status.toUpperCase()}
+`,
+        `DATE: ${new Date(order.created_at).toLocaleString()}
+
+
+`
+      ].join("");
+
+      if (btCharacteristic) {
+        try {
+          const encoder = new TextEncoder();
+          const data = encoder.encode(lines);
+          for (let i = 0; i < data.length; i += 20) {
+            await btCharacteristic.writeValue(data.slice(i, i + 20));
+          }
+          showToast("Receipt sent to Bluetooth printer!", "success");
+          return;
+        } catch (e) {
+          showToast("Bluetooth write error—opening browser print fallback.", "warn");
+        }
+      }
+
+      // Browser print fallback if no Bluetooth printer paired
+      const w = window.open("", "_blank", "width=340,height=520");
+      w.document.write(`<pre style="font-family:monospace;font-size:13px;padding:12px;">${esc(lines.replace(/./g, ""))}</pre><script>window.print();<\/script>`);
+      w.document.close();
+    }
+
+    // --- 10B. INVENTORY STATION (ONLY MENU, PROMOS & STOCK MANAGEMENT) ---
+    async function renderInventoryStation() {
+      const { data: items } = await sb
+        .from("menu_items")
+        .select("*")
+        .eq("store_id", currentStore.id)
+        .order("created_at", { ascending: false });
+
+      currentMenuCache = items || [];
+
+      document.getElementById("app-root").innerHTML = `
+        <div class="grid lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-4 bg-white rounded-2xl p-5 border border-gray-200 shadow-sm h-fit">
+            <h2 class="text-lg font-black text-gray-900 mb-1">Add Menu / Promo Item</h2>
+            <p class="text-xs text-gray-500 mb-4">Items added here appear immediately in the ordering system.</p>
+            <form onsubmit="handleAddMenuItem(event)" class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Item / Promo Name</label>
+                <input id="inv-name" type="text" required placeholder="e.g. Spanish Latte" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">Type</label>
+                  <select id="inv-type" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm">
+                    <option value="menu">Regular Menu</option>
+                    <option value="promo">Promo / Bundle</option>
+                    <option value="addon">Add-on</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">Category</label>
+                  <input id="inv-category" type="text" value="Menu" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">Price (₱)</label>
+                  <input id="inv-price" type="number" step="0.01" min="0" required placeholder="120.00" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">Stock Qty</label>
+                  <input id="inv-stock" type="number" min="0" value="50" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Short Description</label>
+                <input id="inv-desc" type="text" placeholder="Optional details..." class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <button type="submit" class="w-full btn-primary py-2.5 rounded-xl text-xs font-bold">
+                Add to Store Menu
+              </button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-8 bg-white rounded-2xl p-5 border border-gray-200 shadow-sm">
+            <h3 class="font-extrabold text-gray-900 mb-3">Store Inventory &amp; Menu (${currentMenuCache.length})</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr class="border-b text-gray-500 uppercase text-[11px]">
+                    <th class="py-2">Item</th>
+                    <th class="py-2">Type</th>
+                    <th class="py-2">Price</th>
+                    <th class="py-2">Stock</th>
+                    <th class="py-2">Available</th>
+                    <th class="py-2">Delete</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${currentMenuCache.map(m => `
+                    <tr class="border-b border-gray-100">
+                      <td class="py-2.5">
+                        <div class="font-bold text-gray-900">${esc(m.name)}</div>
+                        <div class="text-[11px] text-gray-500">${esc(m.category)}</div>
+                      </td>
+                      <td class="py-2.5 uppercase font-bold text-amber-700">${esc(m.item_type)}</td>
+                      <td class="py-2.5 font-bold">${phpMoney(m.price)}</td>
+                      <td class="py-2.5">
+                        <input type="number" min="0" value="${m.stock_qty}" onchange="updateMenuStock('${m.id}', this.value)" class="w-16 border rounded px-2 py-1" />
+                      </td>
+                      <td class="py-2.5">
+                        <input type="checkbox" ${m.is_available ? "checked" : ""} onchange="toggleMenuAvail('${m.id}', this.checked)" />
+                      </td>
+                      <td class="py-2.5">
+                        <button onclick="deleteMenuItem('${m.id}')" class="text-red-600 font-bold hover:underline">Remove</button>
+                      </td>
+                    </tr>
+                  `).join("") || '<tr><td colspan="6" class="py-8 text-center text-gray-400">No items added yet.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function handleAddMenuItem(e) {
+      e.preventDefault();
+      const { error } = await sb.from("menu_items").insert({
+        store_id: currentStore.id,
+        name: document.getElementById("inv-name").value.trim(),
+        item_type: document.getElementById("inv-type").value,
+        category: document.getElementById("inv-category").value.trim() || "Menu",
+        price: parseFloat(document.getElementById("inv-price").value),
+        stock_qty: parseInt(document.getElementById("inv-stock").value || "0", 10),
+        description: document.getElementById("inv-desc").value.trim(),
+        is_available: true
+      });
+      if (error) showToast(error.message, "error");
+      else {
+        showToast("Item added to menu!", "success");
+        await renderInventoryStation();
+      }
+    }
+
+    async function updateMenuStock(id, qty) {
+      await sb.from("menu_items").update({ stock_qty: parseInt(qty || "0", 10) }).eq("id", id);
+      showToast("Stock updated.", "success");
+    }
+
+    async function toggleMenuAvail(id, avail) {
+      await sb.from("menu_items").update({ is_available: avail }).eq("id", id);
+      showToast("Availability updated.", "success");
+    }
+
+    async function deleteMenuItem(id) {
+      if (!confirm("Remove this item from menu?")) return;
+      await sb.from("menu_items").delete().eq("id", id);
+      await renderInventoryStation();
+    }
+
+    // --- 10C. WAITER STATION (ONLY PREPARING / READY SERVING QUEUE) ---
+    async function renderWaiterStation() {
+      const { data: orders } = await sb
+        .from("orders")
+        .select("*, order_items(*)")
+        .eq("store_id", currentStore.id)
+        .eq("shift_number", currentStore.current_shift_number)
+        .in("order_status", ["preparing", "ready"])
+        .order("created_at", { ascending: true });
+
+      document.getElementById("app-root").innerHTML = `
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm flex justify-between items-center">
+            <div>
+              <h2 class="text-lg font-black text-gray-900">Waiter Table &amp; Claiming Dispatch</h2>
+              <p class="text-xs text-gray-500">Showing paid orders in Preparing or Ready status</p>
+            </div>
+            <button onclick="renderWaiterStation()" class="btn-primary px-4 py-2 rounded-xl text-xs font-bold">Refresh</button>
+          </div>
+          <div class="grid md:grid-cols-3 gap-4">
+            ${(orders || []).map(o => `
+              <div class="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm">
+                <div class="flex justify-between items-center mb-2">
+                  <span class="font-black text-sm bg-gray-900 text-white px-2.5 py-0.5 rounded">#${esc(o.claiming_code)}</span>
+                  <span class="text-xs font-bold uppercase px-2 py-0.5 rounded-full ${o.order_status === "ready" ? "bg-emerald-100 text-emerald-800" : "bg-blue-100 text-blue-800"}">
+                    ${esc(o.order_status)}
+                  </span>
+                </div>
+                <p class="text-xs font-bold text-gray-700 mb-2">
+                  ${esc(o.order_type.replace("_", " ").toUpperCase())} ${o.table_number ? `• Table ${esc(o.table_number)}` : ""}
+                </p>
+                <div class="text-xs space-y-1 border-t pt-2 mb-3">
+                  ${(o.order_items || []).map(i => `<div>${i.quantity}x ${esc(i.item_name)}</div>`).join("")}
+                </div>
+                <button onclick="waiterCompleteOrder('${o.id}')" class="w-full btn-accent py-2 rounded-xl text-xs font-bold">
+                  Mark Served / Claimed
+                </button>
+              </div>
+            `).join("") || '<div class="col-span-full text-center py-12 bg-white rounded-2xl border text-sm text-gray-500">No orders waiting to be served right now.</div>'}
+          </div>
+        </div>
+      `;
+    }
+
+    async function waiterCompleteOrder(orderId) {
+      await sb.from("orders").update({ order_status: "served_or_completed" }).eq("id", orderId);
+      showToast("Order marked served!", "success");
+      await renderWaiterStation();
+    }
+
+    // =========================================================================
+    // 11. VIEW: CUSTOMER-FACING NFC / QR ORDERING STOREFRONT
+    // =========================================================================
+    async function loadCustomerStorefront(slug, isPreview) {
+      const { data: store, error } = await sb
+        .from("stores")
+        .select("*")
+        .ilike("slug", slug)
+        .single();
+
+      if (error || !store) {
+        document.getElementById("app-root").innerHTML = `
+          <div class="max-w-md mx-auto bg-white rounded-2xl p-6 text-center border mt-10">
+            <h2 class="text-lg font-black text-gray-900">Store Not Found</h2>
+            <p class="text-xs text-gray-500 mt-1">Please check the QR code or NFC link.</p>
+          </div>
+        `;
+        return;
+      }
+
+      currentStore = store;
+      applyStoreTheme(store.theme);
+      document.getElementById("nav-brand-title").textContent = store.store_name;
+      document.getElementById("nav-brand-sub").textContent = isPreview ? "PREVIEW MODE" : "Self-Order Menu";
+
+      if (!store.is_published && !isPreview) {
+        document.getElementById("app-root").innerHTML = `
+          <div class="max-w-md mx-auto bg-white rounded-2xl p-6 text-center border mt-10">
+            <h2 class="text-lg font-black text-gray-900">${esc(store.store_name)}</h2>
+            <p class="text-xs text-gray-500 mt-1">This store menu has not been published yet.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (!store.is_open && !isPreview) {
+        document.getElementById("app-root").innerHTML = `
+          <div class="max-w-md mx-auto bg-white rounded-2xl p-6 text-center border mt-10">
+            <h2 class="text-lg font-black text-gray-900">${esc(store.store_name)} is Currently Closed</h2>
+            <p class="text-xs text-gray-500 mt-1">Please check back during store hours.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const { data: items, error: menuErr } = await sb
+        .from("menu_items")
+        .select("*")
+        .eq("store_id", store.id)
+        .eq("is_available", true)
+        .order("item_type", { ascending: false });
+
+      if (menuErr && !isPreview) {
+        document.getElementById("app-root").innerHTML = `
+          <div class="max-w-md mx-auto bg-white rounded-2xl p-6 text-center border mt-10">
+            <h2 class="text-lg font-black text-gray-900">${esc(store.store_name)}</h2>
+            <p class="text-xs text-gray-500 mt-1">Online ordering is temporarily unavailable.</p>
+          </div>
+        `;
+        return;
+      }
+
+      currentMenuCache = items || [];
+      renderCustomerMenuUI(isPreview);
+    }
+
+    function renderCustomerMenuUI(isPreview) {
+      const orderTypes = [];
+      if (currentStore.allow_dinein) orderTypes.push({ val: "dine_in", label: "Dine-In" });
+      if (currentStore.allow_takeout) orderTypes.push({ val: "take_out", label: "Take-Out" });
+      if (currentStore.allow_delivery) orderTypes.push({ val: "delivery", label: "Delivery" });
+
+      document.getElementById("app-root").innerHTML = `
+        <div class="grid lg:grid-cols-12 gap-6">
+          <!-- MENU LIST -->
+          <div class="lg:col-span-8 space-y-4">
+            ${isPreview ? '<div class="bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold px-4 py-2.5 rounded-xl">Storefront Preview Mode — Click Publish in Admin Dashboard to go live.</div>' : ""}
+            <div class="grid sm:grid-cols-2 gap-3">
+              ${currentMenuCache.map(m => `
+                <div class="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm flex flex-col justify-between">
+                  <div>
+                    <div class="flex justify-between items-start gap-2">
+                      <h3 class="font-extrabold text-gray-900 text-sm">${esc(m.name)}</h3>
+                      ${m.item_type === "promo" ? '<span class="bg-accent text-[10px] font-black px-2 py-0.5 rounded-full uppercase">PROMO</span>' : ""}
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">${esc(m.description || m.category)}</p>
+                  </div>
+                  <div class="flex items-center justify-between mt-4 pt-3 border-t border-gray-100">
+                    <span class="font-black text-sm text-brand">${phpMoney(m.price)}</span>
+                    <button onclick="addToCustomerCart('${m.id}')" class="btn-primary px-3.5 py-1.5 rounded-xl text-xs font-bold">
+                      + Add
+                    </button>
+                  </div>
+                </div>
+              `).join("") || '<div class="col-span-full bg-white p-8 rounded-2xl text-center text-sm text-gray-500 border">No menu items available yet.</div>'}
+            </div>
+          </div>
+
+          <!-- CART & CHECKOUT -->
+          <div class="lg:col-span-4 space-y-4">
+            <div class="bg-white rounded-2xl p-5 border border-gray-200 shadow-sm sticky top-20">
+              <h3 class="font-black text-gray-900 text-base mb-3">Your Order</h3>
+              <div id="cust-cart-items" class="space-y-2 max-h-56 overflow-y-auto mb-3 text-xs">
+                <p class="text-gray-400 text-center py-4">Your cart is empty.</p>
+              </div>
+              <div class="flex justify-between font-black text-sm border-t pt-3 mb-4">
+                <span>Total</span>
+                <span id="cust-cart-total">₱0.00</span>
+              </div>
+
+              <form onsubmit="submitCustomerOrder(event)" class="space-y-3">
+                <input type="text" name="hp_order" class="hp-field" tabindex="-1" autocomplete="off" />
+                <div>
+                  <label class="block text-xs font-bold text-gray-700 mb-1">Order Type</label>
+                  <select id="cust-order-type" onchange="toggleOrderTypeFields()" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs font-semibold">
+                    ${orderTypes.map(t => `<option value="${t.val}">${t.label}</option>`).join("")}
+                  </select>
+                </div>
+
+                <div id="field-table-num">
+                  <label class="block text-xs font-bold text-gray-700 mb-1">Table Number</label>
+                  <input id="cust-table-num" type="text" placeholder="e.g. Table 4" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs" />
+                </div>
+
+                <div id="field-delivery-info" class="hidden space-y-2">
+                  <input id="cust-name" type="text" placeholder="Your Full Name" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs" />
+                  <input id="cust-contact" type="text" placeholder="Mobile Number" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs" />
+                  <input id="cust-address" type="text" placeholder="Complete Delivery Address" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs" />
+                </div>
+
+                <button type="submit" ${isPreview ? "disabled" : ""} class="w-full btn-accent py-3 rounded-xl text-xs font-black shadow disabled:opacity-50">
+                  ${isPreview ? "Preview Mode (Ordering Disabled)" : "Place Order"}
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      `;
+      toggleOrderTypeFields();
+    }
+
+    function toggleOrderTypeFields() {
+      const sel = document.getElementById("cust-order-type");
+      if (!sel) return;
+      const val = sel.value;
+      document.getElementById("field-table-num").classList.toggle("hidden", val !== "dine_in");
+      document.getElementById("field-delivery-info").classList.toggle("hidden", val !== "delivery");
+    }
+
+    function addToCustomerCart(itemId) {
+      const item = currentMenuCache.find((m) => m.id === itemId);
+      if (!item) return;
+      const existing = customerCart.find((c) => c.id === itemId);
+      if (existing) existing.qty += 1;
+      else customerCart.push({ id: item.id, name: item.name, price: Number(item.price), qty: 1 });
+      renderCustomerCart();
+    }
+
+    function updateCartQty(idx, delta) {
+      customerCart[idx].qty += delta;
+      if (customerCart[idx].qty <= 0) customerCart.splice(idx, 1);
+      renderCustomerCart();
+    }
+
+    function renderCustomerCart() {
+      const box = document.getElementById("cust-cart-items");
+      const totalEl = document.getElementById("cust-cart-total");
+      if (!box) return;
+      if (customerCart.length === 0) {
+        box.innerHTML = '<p class="text-gray-400 text-center py-4">Your cart is empty.</p>';
+        totalEl.textContent = "₱0.00";
+        return;
+      }
+      let total = 0;
+      box.innerHTML = customerCart.map((c, idx) => {
+        const line = c.price * c.qty;
+        total += line;
+        return `
+          <div class="flex items-center justify-between border-b border-gray-100 pb-1.5">
+            <div>
+              <div class="font-bold text-gray-800">${esc(c.name)}</div>
+              <div class="text-gray-500">${phpMoney(c.price)} each</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="updateCartQty(${idx}, -1)" class="w-6 h-6 rounded bg-gray-200 font-bold">-</button>
+              <span class="font-bold w-4 text-center">${c.qty}</span>
+              <button type="button" onclick="updateCartQty(${idx}, 1)" class="w-6 h-6 rounded bg-gray-200 font-bold">+</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+      totalEl.textContent = phpMoney(total);
+    }
+
+    async function submitCustomerOrder(e) {
+      e.preventDefault();
+      if (e.target.hp_order && e.target.hp_order.value) return;
+      if (!checkRateLimit("place_order", 4000)) return;
+      if (customerCart.length === 0) {
+        showToast("Please add items to your cart first.", "warn");
+        return;
+      }
+
+      const orderType = document.getElementById("cust-order-type").value;
+      const tableNum = document.getElementById("cust-table-num").value.trim();
+      const custName = document.getElementById("cust-name").value.trim();
+      const custContact = document.getElementById("cust-contact").value.trim();
+      const custAddress = document.getElementById("cust-address").value.trim();
+
+      if (orderType === "dine_in" && !tableNum) {
+        showToast("Please enter your Table Number.", "warn");
+        return;
+      }
+      if (orderType === "delivery" && (!custName || !custContact || !custAddress)) {
+        showToast("Please fill in your name, contact number, and delivery address.", "warn");
+        return;
+      }
+
+      const subtotal = customerCart.reduce((s, c) => s + c.price * c.qty, 0);
+      const claimingCode = `${orderType === "dine_in" ? "D" : orderType === "take_out" ? "T" : "DL"}-${Math.floor(100 + Math.random() * 900)}`;
+
+      const { data: orderData, error } = await sb.from("orders").insert({
+        store_id: currentStore.id,
+        shift_number: currentStore.current_shift_number,
+        order_type: orderType,
+        claiming_code: claimingCode,
+        table_number: orderType === "dine_in" ? tableNum : null,
+        customer_name: custName || null,
+        customer_contact: custContact || null,
+        delivery_address: orderType === "delivery" ? custAddress : null,
+        subtotal: subtotal,
+        payment_status: "unpaid_counter",
+        order_status: "awaiting_payment"
+      }).select().single();
+
+      if (error) {
+        showToast(error.message, "error");
+        return;
+      }
+
+      const itemsPayload = customerCart.map((c) => ({
+        order_id: orderData.id,
+        store_id: currentStore.id,
+        menu_item_id: c.id,
+        item_name: c.name,
+        unit_price: c.price,
+        quantity: c.qty,
+        line_total: c.price * c.qty
+      }));
+
+      await sb.from("order_items").insert(itemsPayload);
+
+      customerCart = [];
+      activeCustomerOrderId = orderData.id;
+      renderCustomerOrderConfirmation(orderData);
+    }
+
+    function renderCustomerOrderConfirmation(order) {
+      const isDelivery = order.order_type === "delivery";
+      const instructions = isDelivery
+        ? "Please pay first online and send your proof of payment to the Cashier using the chat button below so we can start preparing your delivery."
+        : "Please proceed to the Cashier counter to pay first and show your claiming code below so we can prepare your order.";
+
+      document.getElementById("app-root").innerHTML = `
+        <div class="max-w-md mx-auto bg-white rounded-2xl p-6 border border-gray-200 shadow-sm text-center space-y-4 mt-4">
+          <span class="inline-block bg-amber-100 text-amber-900 text-xs font-extrabold px-3 py-1 rounded-full uppercase">
+            Payment First Required
+          </span>
+          <h2 class="text-xl font-black text-gray-900">Order Placed!</h2>
+          <div class="bg-gray-900 text-white rounded-2xl py-4 px-6">
+            <p class="text-[11px] uppercase tracking-wider text-gray-400">Your Unique Claiming ${order.order_type === "take_out" ? "Ticket" : "Number"}</p>
+            <p class="text-4xl font-black text-amber-400 mt-1">#${esc(order.claiming_code)}</p>
+            ${order.table_number ? `<p class="text-xs text-gray-300 mt-1">Table: <strong>${esc(order.table_number)}</strong></p>` : ""}
+          </div>
+
+          <p class="text-xs text-gray-700 leading-relaxed bg-gray-50 p-3.5 rounded-xl border border-gray-200">
+            ${instructions}
+          </p>
+
+          <div class="text-sm font-black">Amount Due: ${phpMoney(order.subtotal)}</div>
+
+          <div class="flex flex-col gap-2">
+            <button onclick="openOrderChatModal('${order.id}', '#${esc(order.claiming_code)}', 'customer')" class="btn-accent py-3 rounded-xl text-xs font-black shadow">
+              Message Cashier / Send Proof of Payment
+            </button>
+            <button onclick="loadCustomerStorefront('${esc(currentStore.slug)}', false)" class="border border-gray-300 py-2.5 rounded-xl text-xs font-bold text-gray-700">
+              Back to Menu
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 12. CUSTOMER-TO-CASHIER MESSAGING & PROOF OF PAYMENT UPLOAD
+    // =========================================================================
+    async function openOrderChatModal(orderId, label, role) {
+      activeChatOrderId = orderId;
+      activeChatRole = role;
+      document.getElementById("chat-modal-title").textContent = `Order ${label} — Live Chat`;
+      document.getElementById("chat-selected-file").textContent = "No image selected";
+      document.getElementById("chat-proof-file").value = "";
+      openModal("modal-order-chat");
+      await loadChatMessages();
+    }
+
+    function updateSelectedFileName() {
+      const f = document.getElementById("chat-proof-file").files[0];
+      document.getElementById("chat-selected-file").textContent = f ? f.name : "No image selected";
+    }
+
+    async function loadChatMessages() {
+      if (!activeChatOrderId) return;
+      const { data: msgs } = await sb
+        .from("order_messages")
+        .select("*")
+        .eq("order_id", activeChatOrderId)
+        .order("created_at", { ascending: true });
+
+      const box = document.getElementById("chat-messages-list");
+      box.innerHTML = (msgs || []).map((m) => {
+        const isMe = m.sender_role === activeChatRole;
+        return `
+          <div class="flex flex-col ${isMe ? "items-end" : "items-start"}">
+            <span class="text-[10px] uppercase text-gray-400 mb-0.5">${esc(m.sender_role)}</span>
+            <div class="max-w-[82%] rounded-2xl px-3.5 py-2 text-xs ${isMe ? "bg-gray-900 text-white" : "bg-white border border-gray-200 text-gray-800"}">
+              <p>${esc(m.message_text)}</p>
+              ${m.attachment_url ? `<a href="${esc(m.attachment_url)}" target="_blank"><img src="${esc(m.attachment_url)}" class="mt-2 rounded-lg max-h-44 border" alt="Payment proof" /></a>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("") || '<p class="text-xs text-gray-400 text-center py-8">No messages yet. Send payment proof or notes here.</p>';
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function submitOrderChatMessage(e) {
+      e.preventDefault();
+      if (e.target.website_hp && e.target.website_hp.value) return;
+      if (!checkRateLimit("send_chat", 1500)) return;
+
+      const textInput = document.getElementById("chat-message-input");
+      const fileInput = document.getElementById("chat-proof-file");
+      const text = textInput.value.trim();
+      const file = fileInput.files[0];
+
+      if (!text && !file) return;
+
+      let attachmentUrl = null;
+      let attachmentPath = null;
+
+      if (file) {
+        const ext = (file.name.split(".").pop() || "jpg").replace(/[^a-z0-9]/gi, "");
+        const path = `${currentStore.id}/${activeChatOrderId}/${Date.now()}.${ext}`;
+        const { error: upErr } = await sb.storage.from("order-proofs").upload(path, file);
+        if (upErr) {
+          showToast("Image upload failed: " + upErr.message, "error");
+          return;
+        }
+        const { data: pub } = sb.storage.from("order-proofs").getPublicUrl(path);
+        attachmentUrl = pub.publicUrl;
+        attachmentPath = path;
+
+        if (activeChatRole === "customer") {
+          await sb.from("orders").update({
+            payment_status: "proof_submitted",
+            payment_proof_url: attachmentUrl,
+            payment_proof_path: attachmentPath
+          }).eq("id", activeChatOrderId);
+        }
+      }
+
+      const { error } = await sb.from("order_messages").insert({
+        order_id: activeChatOrderId,
+        store_id: currentStore.id,
+        sender_role: activeChatRole,
+        message_text: text || "Sent payment proof attachment",
+        attachment_url: attachmentUrl,
+        attachment_path: attachmentPath
+      });
+
+      if (error) {
+        showToast(error.message, "error");
+        return;
+      }
+
+      textInput.value = "";
+      fileInput.value = "";
+      updateSelectedFileName();
+      await loadChatMessages();
+    }
+  </script>
+</body>
+</html>
