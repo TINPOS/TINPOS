@@ -1,0 +1,2262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="TINPOS – Simple, powerful Point of Sale for Philippine stores." />
+  <title>TINPOS – Point of Sale</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <style>
+/* TINPOS – Global Styles */
+:root {
+  --primary: #0f766e;
+  --secondary: #134e4a;
+  --accent: #14b8a6;
+  --bg: #f0fdfa;
+  --text: #134e4a;
+  --danger: #dc2626;
+  --warning: #d97706;
+  --success: #059669;
+  --muted: #64748b;
+  --card: #ffffff;
+  --border: #ccfbf1;
+  --shadow: 0 4px 20px rgba(15, 118, 110, 0.08);
+  --radius: 12px;
+  --font: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Loading */
+.loading-screen {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  gap: 1rem;
+}
+.spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Toast */
+.toast-container {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 360px;
+}
+.toast {
+  padding: 0.85rem 1.1rem;
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  border-left: 4px solid var(--primary);
+  font-size: 0.9rem;
+  animation: slideIn 0.25s ease;
+}
+.toast.error { border-left-color: var(--danger); }
+.toast.success { border-left-color: var(--success); }
+.toast.warning { border-left-color: var(--warning); }
+@keyframes slideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* Layout helpers */
+.container {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.25rem;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+.btn-primary {
+  background: var(--primary);
+  color: white;
+}
+.btn-primary:hover { background: var(--secondary); }
+.btn-secondary {
+  background: var(--border);
+  color: var(--text);
+}
+.btn-danger {
+  background: var(--danger);
+  color: white;
+}
+.btn-outline {
+  background: transparent;
+  border: 2px solid var(--primary);
+  color: var(--primary);
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.btn-sm {
+  padding: 0.4rem 0.8rem;
+  font-size: 0.85rem;
+}
+.btn-block { width: 100%; }
+
+input, select, textarea {
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  background: white;
+  color: var(--text);
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.2);
+}
+label {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+}
+.form-group { margin-bottom: 1rem; }
+
+/* Landing / Login */
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(145deg, #0f766e 0%, #134e4a 50%, #042f2e 100%);
+  color: white;
+}
+.auth-header {
+  padding: 1.5rem 1rem;
+  text-align: center;
+}
+.auth-header h1 {
+  font-size: 2rem;
+  letter-spacing: -0.02em;
+}
+.auth-header p {
+  opacity: 0.85;
+  margin-top: 0.35rem;
+}
+.auth-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.auth-card {
+  background: white;
+  color: var(--text);
+  border-radius: 16px;
+  padding: 2rem;
+  width: 100%;
+  max-width: 420px;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+}
+.auth-card h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.4rem;
+}
+.auth-card .subtitle {
+  color: var(--muted);
+  margin-bottom: 1.5rem;
+  font-size: 0.9rem;
+}
+.google-btn {
+  background: white;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  width: 100%;
+  padding: 0.75rem;
+  border-radius: 8px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.google-btn:hover { background: #f8fafc; }
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 1.25rem 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.divider::before, .divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+.staff-login-form { margin-top: 0.5rem; }
+.auth-footer {
+  text-align: center;
+  padding: 1.5rem;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+.auth-footer a { color: white; text-decoration: underline; }
+
+/* Dashboard layout */
+.dash {
+  display: flex;
+  min-height: 100vh;
+}
+.sidebar {
+  width: 260px;
+  background: var(--secondary);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.sidebar-brand {
+  padding: 1.25rem;
+  font-weight: 700;
+  font-size: 1.25rem;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sidebar-nav {
+  flex: 1;
+  padding: 1rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 8px;
+  color: rgba(255,255,255,0.85);
+  text-decoration: none;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+  font-size: 0.95rem;
+  font-family: inherit;
+}
+.nav-item:hover, .nav-item.active {
+  background: rgba(255,255,255,0.12);
+  color: white;
+}
+.sidebar-footer {
+  padding: 1rem;
+  border-top: 1px solid rgba(255,255,255,0.1);
+  font-size: 0.85rem;
+}
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg);
+}
+.topbar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  padding: 0.85rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.topbar h1 {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+.content {
+  flex: 1;
+  padding: 1.25rem;
+  overflow-y: auto;
+}
+
+/* Stats */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.stat-card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 1.15rem;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.stat-card .label {
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.stat-card .value {
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin-top: 0.25rem;
+  color: var(--primary);
+}
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+  background: var(--card);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+th, td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+th {
+  background: #f8fafc;
+  font-weight: 600;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f0fdfa; }
+
+/* Status badges */
+.badge {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.badge-pending { background: #fef3c7; color: #92400e; }
+.badge-paid { background: #dbeafe; color: #1e40af; }
+.badge-preparing { background: #e0e7ff; color: #3730a3; }
+.badge-ready { background: #d1fae5; color: #065f46; }
+.badge-completed { background: #e5e7eb; color: #374151; }
+.badge-cancelled { background: #fee2e2; color: #991b1b; }
+
+/* Storefront (customer) */
+.storefront {
+  min-height: 100vh;
+  background: var(--bg);
+}
+.sf-header {
+  background: var(--primary);
+  color: white;
+  padding: 1rem;
+  text-align: center;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+.sf-header h1 { font-size: 1.35rem; }
+.sf-status {
+  font-size: 0.85rem;
+  opacity: 0.9;
+  margin-top: 0.25rem;
+}
+.sf-menu {
+  padding: 1rem;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.category-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 1.25rem 0 0.75rem;
+  color: var(--secondary);
+}
+.menu-item {
+  display: flex;
+  gap: 1rem;
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 0.9rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+.menu-item:hover { box-shadow: var(--shadow); }
+.menu-item img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #e2e8f0;
+}
+.menu-item-info { flex: 1; min-width: 0; }
+.menu-item-info h3 {
+  font-size: 1rem;
+  margin-bottom: 0.2rem;
+}
+.menu-item-info p {
+  font-size: 0.85rem;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.menu-item-price {
+  font-weight: 700;
+  color: var(--primary);
+  white-space: nowrap;
+}
+.cart-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--primary);
+  color: white;
+  padding: 0.9rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+  z-index: 100;
+}
+.cart-bar .btn {
+  background: white;
+  color: var(--primary);
+}
+
+/* Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 1rem;
+}
+.modal {
+  background: white;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 480px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  box-shadow: 0 25px 50px rgba(0,0,0,0.2);
+}
+.modal h2 {
+  margin-bottom: 1rem;
+  font-size: 1.25rem;
+}
+.modal-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  justify-content: flex-end;
+}
+
+/* Theme preview swatches */
+.theme-swatches {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.swatch {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 2px solid white;
+  box-shadow: 0 0 0 1px #cbd5e1;
+  cursor: pointer;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .dash { flex-direction: column; }
+  .sidebar {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .sidebar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 0.5rem;
+  }
+  .nav-item { width: auto; }
+  .sidebar-footer { display: none; }
+}
+
+/* Utility */
+.hidden { display: none !important; }
+.text-muted { color: var(--muted); }
+.text-center { text-align: center; }
+.mt-1 { margin-top: 0.5rem; }
+.mt-2 { margin-top: 1rem; }
+.mb-2 { margin-bottom: 1rem; }
+.flex { display: flex; }
+.gap-1 { gap: 0.5rem; }
+.gap-2 { gap: 1rem; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.flex-wrap { flex-wrap: wrap; }
+.w-full { width: 100%; }
+
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="loading-screen" class="loading-screen">
+      <div class="spinner"></div>
+      <p>Loading TINPOS…</p>
+    </div>
+    <div id="toast-container" class="toast-container"></div>
+    <div id="view-root"></div>
+  </div>
+
+  <script>
+    window.TINPOS_CONFIG = {
+      SUPABASE_URL: 'https://branhtmyhuvrhwvkqrwk.supabase.co',
+      SUPABASE_ANON_KEY: 'sb_publishable_TGrEP4UghiLJXguPVUsWTA_toaX3-qC',
+      OWNER_EMAIL: 'jhastintacsay@gmail.com',
+      APP_URL: window.location.origin,
+      TRIAL_DAYS: 2,
+      PLANS: {
+        web_only:   { label: 'Web App Only', price: 1299, firstMonth: 1299 },
+        web_nfc_10: { label: 'Web + 10 NFC cards', price: 1299, firstMonth: 1499 },
+        web_nfc_20: { label: 'Web + 20 NFC cards', price: 1299, firstMonth: 1699 }
+      },
+      GCASH: {
+        number: '09664189662',
+        name: 'Jhastin Tacsay'
+      }
+    };
+  </script>
+
+  <script>
+/**
+ * TINPOS – Main Application
+ * Multi-tenant POS with Supabase backend
+ */
+
+
+const CONFIG = window.TINPOS_CONFIG;
+
+// Initialize Supabase using the global from the CDN script tag
+const supabase = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
+  auth: {
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: true
+  }
+});
+
+// ---------- State ----------
+const state = {
+  session: null,
+  user: null,
+  isOwner: false,
+  store: null,
+  staffSession: null, // { staffId, storeId, role, name }
+  cart: [],
+  currentView: 'loading'
+};
+
+// ---------- Utilities ----------
+function $(sel, ctx = document) { return ctx.querySelector(sel); }
+function $$(sel, ctx = document) { return [...ctx.querySelectorAll(sel)]; }
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  $('#toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+function formatPHP(n) {
+  return '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function slugify(str) {
+  return str.toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-');
+}
+
+function applyTheme(theme = {}) {
+  const root = document.documentElement;
+  if (theme.primary) root.style.setProperty('--primary', theme.primary);
+  if (theme.secondary) root.style.setProperty('--secondary', theme.secondary);
+  if (theme.accent) root.style.setProperty('--accent', theme.accent);
+  if (theme.background) root.style.setProperty('--bg', theme.background);
+  if (theme.text) root.style.setProperty('--text', theme.text);
+  if (theme.font) root.style.setProperty('--font', theme.font);
+}
+
+function playNotificationSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = 880;
+    gain.gain.value = 0.15;
+    osc.start();
+    setTimeout(() => { osc.stop(); ctx.close(); }, 200);
+    setTimeout(() => {
+      const ctx2 = new (window.AudioContext || window.webkitAudioContext)();
+      const osc2 = ctx2.createOscillator();
+      const gain2 = ctx2.createGain();
+      osc2.connect(gain2);
+      gain2.connect(ctx2.destination);
+      osc2.frequency.value = 1100;
+      gain2.gain.value = 0.15;
+      osc2.start();
+      setTimeout(() => { osc2.stop(); ctx2.close(); }, 250);
+    }, 220);
+  } catch (e) { /* silent */ }
+}
+
+// Simple client-side password hash for staff (Supabase also has server-side verify)
+async function hashPassword(plain) {
+  // Use Web Crypto for client preview; real verification uses pgcrypto on server via RPC
+  const enc = new TextEncoder().encode(plain + 'tinpos-salt-v1');
+  const buf = await crypto.subtle.digest('SHA-256', enc);
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- Routing ----------
+function getRoute() {
+  const hash = location.hash.slice(1) || '/';
+  const parts = hash.split('/').filter(Boolean);
+  return { path: '/' + (parts[0] || ''), parts };
+}
+
+function navigate(path) {
+  location.hash = path;
+}
+
+window.addEventListener('hashchange', () => router());
+window.addEventListener('popstate', () => router());
+
+// ---------- Auth helpers ----------
+async function getSession() {
+  const { data: { session } } = await supabase.auth.getSession();
+  state.session = session;
+  state.user = session?.user || null;
+  if (state.user) {
+    state.isOwner = (state.user.email || '').toLowerCase() === (CONFIG.OWNER_EMAIL || '').toLowerCase();
+  }
+  return session;
+}
+
+async function loadStoreForAdmin() {
+  if (!state.user) return null;
+  const { data, error } = await supabase
+    .from('stores')
+    .select('*')
+    .eq('owner_user_id', state.user.id)
+    .maybeSingle();
+  if (error) console.error(error);
+  state.store = data;
+  if (data?.theme) applyTheme(data.theme);
+  return data;
+}
+
+// ---------- Views ----------
+function hideLoading() {
+  const el = $('#loading-screen');
+  if (el) el.classList.add('hidden');
+}
+
+function render(html) {
+  const root = $('#view-root');
+  root.innerHTML = html;
+  hideLoading();
+}
+
+// ===== LANDING / LOGIN =====
+function viewLogin() {
+  render(`
+    <div class="auth-page">
+      <div class="auth-header">
+        <h1><i class="fas fa-cash-register"></i> TINPOS</h1>
+        <p>Point of Sale made simple for Philippine businesses</p>
+      </div>
+      <div class="auth-body">
+        <div class="auth-card">
+          <h2>Sign in</h2>
+          <p class="subtitle">Admin & Owner use Gmail. Staff use username & password.</p>
+
+          <button class="google-btn" id="btn-google-admin">
+            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="20" height="20" alt="" />
+            Continue with Google (Admin)
+          </button>
+
+          <button class="google-btn mt-1" id="btn-google-owner" style="margin-top:0.6rem;border-color:#0f766e;">
+            <i class="fas fa-shield-alt" style="color:#0f766e"></i>
+            Owner Login (Platform)
+          </button>
+
+          <div class="divider">or Staff login</div>
+
+          <form class="staff-login-form" id="staff-login-form">
+            <div class="form-group">
+              <label>Store code / slug</label>
+              <input name="slug" placeholder="e.g. my-cafe" required autocomplete="organization" />
+            </div>
+            <div class="form-group">
+              <label>Username</label>
+              <input name="username" required autocomplete="username" />
+            </div>
+            <div class="form-group">
+              <label>Password</label>
+              <input name="password" type="password" required autocomplete="current-password" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Staff Sign In</button>
+          </form>
+
+          <p class="text-center mt-2 text-muted" style="font-size:0.85rem">
+            New store? Sign in with Google to start your 2-day free trial.
+          </p>
+        </div>
+      </div>
+      <div class="auth-footer">
+        <a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · TINPOS © 2026
+      </div>
+    </div>
+  `);
+
+  $('#btn-google-admin')?.addEventListener('click', () => signInWithGoogle(false));
+  $('#btn-google-owner')?.addEventListener('click', () => signInWithGoogle(true));
+  $('#staff-login-form')?.addEventListener('submit', handleStaffLogin);
+}
+
+async function signInWithGoogle(asOwner = false) {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: window.location.origin + (asOwner ? '/#/owner' : '/#/admin'),
+      queryParams: { access_type: 'offline', prompt: 'consent' }
+    }
+  });
+  if (error) toast(error.message, 'error');
+}
+
+async function handleStaffLogin(e) {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const slug = fd.get('slug').trim().toLowerCase();
+  const username = fd.get('username').trim();
+  const password = fd.get('password');
+
+  // Find store
+  const { data: store, error: sErr } = await supabase
+    .from('stores')
+    .select('id, name, slug, status, trial_ends_at, current_period_end, is_published, theme')
+    .eq('slug', slug)
+    .maybeSingle();
+
+  if (sErr || !store) {
+    toast('Store not found. Check the store code.', 'error');
+    return;
+  }
+
+  // Check subscription
+  if (!isStoreOperational(store)) {
+    toast('This store subscription is inactive. Contact the admin.', 'error');
+    return;
+  }
+
+  // Find staff (we verify password via RPC if available, else client-side fallback)
+  const { data: staffList, error: stErr } = await supabase
+    .from('staff')
+    .select('id, full_name, username, password_hash, role, is_active, store_id')
+    .eq('store_id', store.id)
+    .eq('username', username)
+    .eq('is_active', true)
+    .limit(1);
+
+  if (stErr || !staffList?.length) {
+    toast('Invalid username or password.', 'error');
+    return;
+  }
+
+  const staff = staffList[0];
+
+  // Prefer server-side verify
+  let valid = false;
+  try {
+    const { data: ok } = await supabase.rpc('verify_password', {
+      plain: password,
+      hash: staff.password_hash
+    });
+    valid = !!ok;
+  } catch {
+    // Fallback: if password_hash was stored as SHA-256 from client
+    const clientHash = await hashPassword(password);
+    valid = staff.password_hash === clientHash;
+  }
+
+  if (!valid) {
+    toast('Invalid username or password.', 'error');
+    return;
+  }
+
+  state.staffSession = {
+    staffId: staff.id,
+    storeId: store.id,
+    role: staff.role,
+    name: staff.full_name,
+    storeName: store.name,
+    storeSlug: store.slug
+  };
+  state.store = store;
+  if (store.theme) applyTheme(store.theme);
+  localStorage.setItem('tinpos_staff', JSON.stringify(state.staffSession));
+
+  toast(`Welcome, ${staff.full_name}`, 'success');
+  if (staff.role === 'cashier' || staff.role === 'waiter') navigate('/cashier');
+  else if (staff.role === 'inventory') navigate('/inventory');
+  else navigate('/admin');
+}
+
+function isStoreOperational(store) {
+  if (!store) return false;
+  if (store.status === 'suspended' || store.status === 'cancelled' || store.status === 'held') return false;
+  if (store.status === 'trial') {
+    return new Date(store.trial_ends_at) > new Date();
+  }
+  if (store.status === 'active') {
+    if (!store.current_period_end) return true;
+    return new Date(store.current_period_end) > new Date();
+  }
+  return false;
+}
+
+// ===== ADMIN DASHBOARD =====
+async function viewAdmin() {
+  await getSession();
+  if (!state.user) {
+    navigate('/');
+    return;
+  }
+  if (state.isOwner) {
+    navigate('/owner');
+    return;
+  }
+
+  let store = await loadStoreForAdmin();
+
+  // First-time admin → create store
+  if (!store) {
+    viewCreateStore();
+    return;
+  }
+
+  if (!isStoreOperational(store)) {
+    viewSubscriptionBlocked(store);
+    return;
+  }
+
+  const section = getRoute().parts[1] || 'overview';
+
+  render(`
+    <div class="dash">
+      <aside class="sidebar">
+        <div class="sidebar-brand"><i class="fas fa-cash-register"></i> TINPOS</div>
+        <nav class="sidebar-nav">
+          <button class="nav-item ${section==='overview'?'active':''}" data-go="/admin">Overview</button>
+          <button class="nav-item ${section==='staff'?'active':''}" data-go="/admin/staff">Staff</button>
+          <button class="nav-item ${section==='menu'?'active':''}" data-go="/admin/menu">Menu / Inventory</button>
+          <button class="nav-item ${section==='orders'?'active':''}" data-go="/admin/orders">Orders</button>
+          <button class="nav-item ${section==='shifts'?'active':''}" data-go="/admin/shifts">Shifts & Profits</button>
+          <button class="nav-item ${section==='settings'?'active':''}" data-go="/admin/settings">Store Settings</button>
+          <button class="nav-item ${section==='theme'?'active':''}" data-go="/admin/theme">Theme</button>
+          <button class="nav-item ${section==='publish'?'active':''}" data-go="/admin/publish">Publish & QR</button>
+          <button class="nav-item ${section==='billing'?'active':''}" data-go="/admin/billing">Subscription</button>
+        </nav>
+        <div class="sidebar-footer">
+          <div>${store.name}</div>
+          <div class="text-muted" style="opacity:0.7;font-size:0.8rem">${state.user.email}</div>
+          <button class="btn btn-sm btn-secondary mt-1" id="btn-logout" style="width:100%">Sign out</button>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="topbar">
+          <h1 id="page-title">Admin</h1>
+          <div class="flex gap-1 items-center">
+            <span class="badge ${store.is_open ? 'badge-ready' : 'badge-cancelled'}">${store.is_open ? 'OPEN' : 'CLOSED'}</span>
+            <button class="btn btn-sm btn-outline" id="btn-preview">Preview Storefront</button>
+          </div>
+        </div>
+        <div class="content" id="admin-content"></div>
+      </div>
+    </div>
+  `);
+
+  $$('.nav-item[data-go]').forEach(btn => {
+    btn.addEventListener('click', () => navigate(btn.dataset.go));
+  });
+  $('#btn-logout')?.addEventListener('click', async () => {
+    await supabase.auth.signOut();
+    state.session = null; state.user = null; state.store = null;
+    navigate('/');
+  });
+  $('#btn-preview')?.addEventListener('click', () => {
+    window.open(`/#/order/${store.slug}?preview=1`, '_blank');
+  });
+
+  const content = $('#admin-content');
+  if (section === 'overview') await renderAdminOverview(content, store);
+  else if (section === 'staff') await renderAdminStaff(content, store);
+  else if (section === 'menu') await renderAdminMenu(content, store);
+  else if (section === 'orders') await renderAdminOrders(content, store);
+  else if (section === 'shifts') await renderAdminShifts(content, store);
+  else if (section === 'settings') await renderAdminSettings(content, store);
+  else if (section === 'theme') await renderAdminTheme(content, store);
+  else if (section === 'publish') await renderAdminPublish(content, store);
+  else if (section === 'billing') await renderAdminBilling(content, store);
+  else content.innerHTML = '<p>Section not found.</p>';
+}
+
+function viewCreateStore() {
+  render(`
+    <div class="auth-page">
+      <div class="auth-body">
+        <div class="auth-card">
+          <h2>Create your store</h2>
+          <p class="subtitle">You get a 2-day free trial. No card required.</p>
+          <form id="create-store-form">
+            <div class="form-group">
+              <label>Store name</label>
+              <input name="name" required placeholder="e.g. Juan's Coffee" />
+            </div>
+            <div class="form-group">
+              <label>Store URL slug (letters, numbers, hyphens)</label>
+              <input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="juans-coffee" />
+              <small class="text-muted">Customers will open: ${CONFIG.APP_URL}/#/order/<strong>slug</strong></small>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Start free trial</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  `);
+
+  const nameInput = $('[name=name]');
+  const slugInput = $('[name=slug]');
+  nameInput?.addEventListener('input', () => {
+    if (!slugInput.dataset.touched) slugInput.value = slugify(nameInput.value);
+  });
+  slugInput?.addEventListener('input', () => { slugInput.dataset.touched = '1'; });
+
+  $('#create-store-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const name = fd.get('name').trim();
+    const slug = slugify(fd.get('slug').trim());
+
+    const { data, error } = await supabase.from('stores').insert({
+      owner_user_id: state.user.id,
+      name,
+      slug,
+      status: 'trial',
+      trial_ends_at: new Date(Date.now() + CONFIG.TRIAL_DAYS * 86400000).toISOString(),
+      plan: 'web_only'
+    }).select().single();
+
+    if (error) {
+      toast(error.message.includes('duplicate') ? 'Slug already taken. Choose another.' : error.message, 'error');
+      return;
+    }
+    // Create initial shift
+    const { data: shift } = await supabase.from('shifts').insert({
+      store_id: data.id
+    }).select().single();
+    if (shift) {
+      await supabase.from('stores').update({ current_shift_id: shift.id }).eq('id', data.id);
+    }
+    state.store = data;
+    toast('Store created! Welcome to TINPOS.', 'success');
+    navigate('/admin');
+  });
+}
+
+function viewSubscriptionBlocked(store) {
+  render(`
+    <div class="auth-page">
+      <div class="auth-body">
+        <div class="auth-card">
+          <h2>Subscription required</h2>
+          <p class="subtitle">Your trial or subscription has ended. All operations are paused. Your data is safe.</p>
+          <p>Send payment via GCash to continue:</p>
+          <div class="card mt-2" style="background:#f0fdfa">
+            <strong>${CONFIG.GCASH.name}</strong><br>
+            ${CONFIG.GCASH.number}
+          </div>
+          <p class="mt-2 text-muted">After paying, message the TINPOS owner with your store name. Your access will be restored.</p>
+          <button class="btn btn-primary btn-block mt-2" id="btn-logout-blocked">Sign out</button>
+        </div>
+      </div>
+    </div>
+  `);
+  $('#btn-logout-blocked')?.addEventListener('click', async () => {
+    await supabase.auth.signOut();
+    navigate('/');
+  });
+}
+
+// ---- Admin sections ----
+async function renderAdminOverview(el, store) {
+  $('#page-title').textContent = 'Overview';
+
+  const { count: orderCount } = await supabase
+    .from('orders')
+    .select('*', { count: 'exact', head: true })
+    .eq('store_id', store.id)
+    .eq('shift_id', store.current_shift_id || '00000000-0000-0000-0000-000000000000');
+
+  const { data: shift } = store.current_shift_id
+    ? await supabase.from('shifts').select('*').eq('id', store.current_shift_id).maybeSingle()
+    : { data: null };
+
+  el.innerHTML = `
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="label">Today's Sales</div>
+        <div class="value">${formatPHP(shift?.total_sales || 0)}</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Orders (current shift)</div>
+        <div class="value">${shift?.total_orders || orderCount || 0}</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Store Status</div>
+        <div class="value" style="font-size:1.2rem">${store.is_open ? 'Open' : 'Closed'}</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Subscription</div>
+        <div class="value" style="font-size:1.1rem;text-transform:capitalize">${store.status}</div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Quick actions</h3>
+      <div class="flex gap-1 flex-wrap mt-1">
+        <button class="btn btn-primary" id="qa-new-shift">Start New Shift</button>
+        <button class="btn btn-secondary" id="qa-toggle-open">${store.is_open ? 'Close Store' : 'Open Store'}</button>
+        <button class="btn btn-outline" data-go="/admin/publish">Publish / QR Code</button>
+      </div>
+    </div>
+  `;
+
+  $('#qa-new-shift')?.addEventListener('click', async () => {
+    if (!confirm('End current shift and start a new one? Sales will reset to zero for the new shift. Past shifts are kept.')) return;
+    if (store.current_shift_id) {
+      await supabase.from('shifts').update({ ended_at: new Date().toISOString() }).eq('id', store.current_shift_id);
+    }
+    const { data: newShift } = await supabase.from('shifts').insert({ store_id: store.id }).select().single();
+    await supabase.from('stores').update({ current_shift_id: newShift.id }).eq('id', store.id);
+    toast('New shift started.', 'success');
+    viewAdmin();
+  });
+
+  $('#qa-toggle-open')?.addEventListener('click', async () => {
+    const next = !store.is_open;
+    await supabase.from('stores').update({ is_open: next }).eq('id', store.id);
+    toast(next ? 'Store is now OPEN' : 'Store is now CLOSED', 'success');
+    viewAdmin();
+  });
+
+  $$('[data-go]').forEach(b => b.addEventListener('click', () => navigate(b.dataset.go)));
+}
+
+async function renderAdminStaff(el, store) {
+  $('#page-title').textContent = 'Staff Management';
+  const { data: staff } = await supabase.from('staff').select('*').eq('store_id', store.id).order('created_at');
+
+  el.innerHTML = `
+    <div class="flex justify-between items-center mb-2">
+      <p class="text-muted">Assign cashier, inventory, or waiter accounts. They log in with store slug + username + password.</p>
+      <button class="btn btn-primary" id="btn-add-staff"><i class="fas fa-plus"></i> Add Staff</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Active</th><th>Actions</th></tr></thead>
+        <tbody>
+          ${(staff || []).map(s => `
+            <tr>
+              <td>${s.full_name}</td>
+              <td>${s.username}</td>
+              <td><span class="badge badge-paid">${s.role}</span></td>
+              <td>${s.is_active ? 'Yes' : 'No'}</td>
+              <td>
+                <button class="btn btn-sm btn-secondary btn-reset-pw" data-id="${s.id}">Reset Password</button>
+                <button class="btn btn-sm btn-danger btn-del-staff" data-id="${s.id}">Remove</button>
+              </td>
+            </tr>
+          `).join('') || '<tr><td colspan="5" class="text-center">No staff yet.</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  $('#btn-add-staff')?.addEventListener('click', () => showAddStaffModal(store));
+  $$('.btn-reset-pw').forEach(btn => btn.addEventListener('click', () => resetStaffPassword(btn.dataset.id)));
+  $$('.btn-del-staff').forEach(btn => btn.addEventListener('click', async () => {
+    if (!confirm('Remove this staff member?')) return;
+    await supabase.from('staff').delete().eq('id', btn.dataset.id);
+    toast('Staff removed.', 'success');
+    renderAdminStaff(el, store);
+  }));
+}
+
+function showAddStaffModal(store) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal">
+      <h2>Add Staff</h2>
+      <form id="add-staff-form">
+        <div class="form-group">
+          <label>Full name</label>
+          <input name="full_name" required />
+        </div>
+        <div class="form-group">
+          <label>Username</label>
+          <input name="username" required pattern="[a-zA-Z0-9_]+" />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input name="password" type="password" required minlength="4" />
+        </div>
+        <div class="form-group">
+          <label>Role</label>
+          <select name="role" required>
+            <option value="cashier">Cashier (orders & payments)</option>
+            <option value="inventory">Inventory (menu management)</option>
+            <option value="waiter">Waiter</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="modal-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  $('#modal-cancel', overlay).onclick = () => overlay.remove();
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+
+  $('#add-staff-form', overlay).onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const plain = fd.get('password');
+    // Prefer server-side hash
+    let password_hash;
+    try {
+      const { data } = await supabase.rpc('hash_password', { plain });
+      password_hash = data;
+    } catch {
+      password_hash = await hashPassword(plain);
+    }
+
+    const { error } = await supabase.from('staff').insert({
+      store_id: store.id,
+      full_name: fd.get('full_name').trim(),
+      username: fd.get('username').trim(),
+      password_hash,
+      role: fd.get('role')
+    });
+    if (error) {
+      toast(error.message, 'error');
+      return;
+    }
+    toast('Staff added.', 'success');
+    overlay.remove();
+    viewAdmin();
+  };
+}
+
+async function resetStaffPassword(staffId) {
+  const newPw = prompt('Enter new password for this staff member:');
+  if (!newPw || newPw.length < 4) return;
+  let password_hash;
+  try {
+    const { data } = await supabase.rpc('hash_password', { plain: newPw });
+    password_hash = data;
+  } catch {
+    password_hash = await hashPassword(newPw);
+  }
+  await supabase.from('staff').update({ password_hash, must_change_password: false }).eq('id', staffId);
+  toast('Password updated.', 'success');
+}
+
+async function renderAdminMenu(el, store) {
+  $('#page-title').textContent = 'Menu & Inventory';
+  const { data: items } = await supabase.from('menu_items').select('*').eq('store_id', store.id).order('sort_order');
+
+  el.innerHTML = `
+    <div class="flex justify-between mb-2">
+      <p class="text-muted">Manage products shown on the customer ordering page.</p>
+      <button class="btn btn-primary" id="btn-add-item"><i class="fas fa-plus"></i> Add Item</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>Price</th><th>Promo</th><th>Available</th><th>Actions</th></tr></thead>
+        <tbody>
+          ${(items || []).map(i => `
+            <tr>
+              <td>${i.name}</td>
+              <td>${formatPHP(i.price)}</td>
+              <td>${i.is_promo ? formatPHP(i.promo_price) : '—'}</td>
+              <td>${i.is_available ? 'Yes' : 'No'}</td>
+              <td>
+                <button class="btn btn-sm btn-secondary btn-toggle-item" data-id="${i.id}" data-av="${i.is_available}">Toggle</button>
+                <button class="btn btn-sm btn-danger btn-del-item" data-id="${i.id}">Delete</button>
+              </td>
+            </tr>
+          `).join('') || '<tr><td colspan="5" class="text-center">No items yet. Add your first menu item.</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  $('#btn-add-item')?.addEventListener('click', () => showAddItemModal(store, el));
+  $$('.btn-toggle-item').forEach(btn => btn.addEventListener('click', async () => {
+    await supabase.from('menu_items').update({ is_available: btn.dataset.av !== 'true' }).eq('id', btn.dataset.id);
+    renderAdminMenu(el, store);
+  }));
+  $$('.btn-del-item').forEach(btn => btn.addEventListener('click', async () => {
+    if (!confirm('Delete this item?')) return;
+    await supabase.from('menu_items').delete().eq('id', btn.dataset.id);
+    renderAdminMenu(el, store);
+  }));
+}
+
+function showAddItemModal(store, parentEl) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal">
+      <h2>Add Menu Item</h2>
+      <form id="add-item-form">
+        <div class="form-group"><label>Name</label><input name="name" required /></div>
+        <div class="form-group"><label>Description</label><textarea name="description" rows="2"></textarea></div>
+        <div class="form-group"><label>Price (PHP)</label><input name="price" type="number" step="0.01" min="0" required /></div>
+        <div class="form-group">
+          <label><input type="checkbox" name="is_promo" /> Promo?</label>
+          <input name="promo_price" type="number" step="0.01" min="0" placeholder="Promo price" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="modal-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  $('#modal-cancel', overlay).onclick = () => overlay.remove();
+  $('#add-item-form', overlay).onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const { error } = await supabase.from('menu_items').insert({
+      store_id: store.id,
+      name: fd.get('name').trim(),
+      description: fd.get('description')?.trim() || null,
+      price: parseFloat(fd.get('price')),
+      is_promo: !!fd.get('is_promo'),
+      promo_price: fd.get('promo_price') ? parseFloat(fd.get('promo_price')) : null
+    });
+    if (error) { toast(error.message, 'error'); return; }
+    toast('Item added.', 'success');
+    overlay.remove();
+    renderAdminMenu(parentEl, store);
+  };
+}
+
+async function renderAdminOrders(el, store) {
+  $('#page-title').textContent = 'Orders';
+  const { data: orders } = await supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .eq('store_id', store.id)
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  el.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Type</th><th>Status</th><th>Total</th><th>When</th></tr></thead>
+        <tbody>
+          ${(orders || []).map(o => `
+            <tr>
+              <td>${o.order_number}</td>
+              <td>${o.order_type}${o.table_number ? ' · T' + o.table_number : ''}</td>
+              <td><span class="badge badge-${o.status.replace('_','-')}">${o.status}</span></td>
+              <td>${formatPHP(o.total)}</td>
+              <td>${new Date(o.created_at).toLocaleString()}</td>
+            </tr>
+          `).join('') || '<tr><td colspan="5" class="text-center">No orders yet.</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function renderAdminShifts(el, store) {
+  $('#page-title').textContent = 'Shifts & Profits';
+  const { data: shifts } = await supabase.from('shifts').select('*').eq('store_id', store.id).order('started_at', { ascending: false }).limit(30);
+
+  el.innerHTML = `
+    <p class="text-muted mb-2">Starting a new shift archives the current totals and resets the counter to zero.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Started</th><th>Ended</th><th>Sales</th><th>Orders</th></tr></thead>
+        <tbody>
+          ${(shifts || []).map(s => `
+            <tr>
+              <td>${new Date(s.started_at).toLocaleString()}</td>
+              <td>${s.ended_at ? new Date(s.ended_at).toLocaleString() : 'Current'}</td>
+              <td>${formatPHP(s.total_sales)}</td>
+              <td>${s.total_orders}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function renderAdminSettings(el, store) {
+  $('#page-title').textContent = 'Store Settings';
+  el.innerHTML = `
+    <div class="card" style="max-width:520px">
+      <form id="settings-form">
+        <div class="form-group">
+          <label>Store name</label>
+          <input name="name" value="${store.name || ''}" required />
+        </div>
+        <div class="form-group">
+          <label>Contact number</label>
+          <input name="contact_number" value="${store.contact_number || ''}" />
+        </div>
+        <div class="form-group">
+          <label>Address</label>
+          <textarea name="address" rows="2">${store.address || ''}</textarea>
+        </div>
+        <div class="form-group">
+          <label><input type="checkbox" name="takeout_enabled" ${store.takeout_enabled ? 'checked' : ''}/> Take-out available</label>
+        </div>
+        <div class="form-group">
+          <label><input type="checkbox" name="delivery_enabled" ${store.delivery_enabled ? 'checked' : ''}/> Delivery available</label>
+        </div>
+        <div class="form-group">
+          <label><input type="checkbox" name="is_open" ${store.is_open ? 'checked' : ''}/> Store is open</label>
+        </div>
+        <button type="submit" class="btn btn-primary">Save settings</button>
+      </form>
+      <hr class="mt-2 mb-2" style="border:none;border-top:1px solid var(--border)">
+      <h3>Replace Admin Gmail</h3>
+      <p class="text-muted" style="font-size:0.9rem">To transfer ownership, the new admin must sign in with Google first, then contact the platform owner to re-link the store. Your data stays intact.</p>
+    </div>
+  `;
+  $('#settings-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const { error } = await supabase.from('stores').update({
+      name: fd.get('name').trim(),
+      contact_number: fd.get('contact_number')?.trim() || null,
+      address: fd.get('address')?.trim() || null,
+      takeout_enabled: !!fd.get('takeout_enabled'),
+      delivery_enabled: !!fd.get('delivery_enabled'),
+      is_open: !!fd.get('is_open')
+    }).eq('id', store.id);
+    if (error) toast(error.message, 'error');
+    else { toast('Settings saved.', 'success'); state.store = { ...store, ...Object.fromEntries(fd) }; }
+  });
+}
+
+async function renderAdminTheme(el, store) {
+  $('#page-title').textContent = 'Store Theme';
+  const t = store.theme || {};
+  el.innerHTML = `
+    <div class="card" style="max-width:480px">
+      <p class="text-muted mb-2">Customize colors. The customer ordering page and staff screens follow this theme.</p>
+      <div class="form-group">
+        <label>Primary</label>
+        <input type="color" id="th-primary" value="${t.primary || '#0f766e'}" />
+      </div>
+      <div class="form-group">
+        <label>Secondary</label>
+        <input type="color" id="th-secondary" value="${t.secondary || '#134e4a'}" />
+      </div>
+      <div class="form-group">
+        <label>Accent</label>
+        <input type="color" id="th-accent" value="${t.accent || '#14b8a6'}" />
+      </div>
+      <div class="form-group">
+        <label>Background</label>
+        <input type="color" id="th-bg" value="${t.background || '#f0fdfa'}" />
+      </div>
+      <button class="btn btn-primary" id="btn-save-theme">Save theme</button>
+    </div>
+  `;
+  $('#btn-save-theme')?.addEventListener('click', async () => {
+    const theme = {
+      primary: $('#th-primary').value,
+      secondary: $('#th-secondary').value,
+      accent: $('#th-accent').value,
+      background: $('#th-bg').value,
+      text: t.text || '#134e4a',
+      font: t.font || 'Inter, system-ui, sans-serif'
+    };
+    await supabase.from('stores').update({ theme }).eq('id', store.id);
+    applyTheme(theme);
+    state.store.theme = theme;
+    toast('Theme saved.', 'success');
+  });
+}
+
+async function renderAdminPublish(el, store) {
+  $('#page-title').textContent = 'Publish & QR / NFC';
+  const orderUrl = `${CONFIG.APP_URL}/#/order/${store.slug}`;
+
+  el.innerHTML = `
+    <div class="card">
+      <p>When you publish, customers can open your ordering page via the link, QR code, or NFC tag.</p>
+      <div class="mt-2">
+        <strong>Ordering URL</strong>
+        <div class="flex gap-1 mt-1">
+          <input readonly value="${orderUrl}" id="order-url" />
+          <button class="btn btn-secondary" id="btn-copy-url">Copy</button>
+        </div>
+      </div>
+      <div class="mt-2 flex gap-1 flex-wrap">
+        <button class="btn ${store.is_published ? 'btn-secondary' : 'btn-primary'}" id="btn-publish">
+          ${store.is_published ? 'Unpublish' : 'Publish Storefront'}
+        </button>
+        <button class="btn btn-outline" id="btn-preview-sf">Preview</button>
+      </div>
+      <div class="mt-2">
+        <canvas id="qr-canvas"></canvas>
+        <p class="text-muted mt-1">Print this QR or encode the URL into NFC tags (NTAG213 recommended).</p>
+        <button class="btn btn-sm btn-secondary mt-1" id="btn-download-qr">Download QR PNG</button>
+      </div>
+    </div>
+  `;
+
+  // Generate QR
+  const canvas = $('#qr-canvas');
+  if (window.QRCode && canvas) {
+    QRCode.toCanvas(canvas, orderUrl, { width: 220, margin: 2, color: { dark: '#134e4a', light: '#ffffff' } }, (err) => {
+      if (err) console.error(err);
+    });
+  }
+
+  $('#btn-copy-url')?.addEventListener('click', () => {
+    navigator.clipboard.writeText(orderUrl);
+    toast('URL copied.', 'success');
+  });
+  $('#btn-preview-sf')?.addEventListener('click', () => window.open(orderUrl + '?preview=1', '_blank'));
+  $('#btn-publish')?.addEventListener('click', async () => {
+    const next = !store.is_published;
+    await supabase.from('stores').update({ is_published: next }).eq('id', store.id);
+    state.store.is_published = next;
+    toast(next ? 'Storefront published!' : 'Storefront unpublished.', 'success');
+    renderAdminPublish(el, state.store);
+  });
+  $('#btn-download-qr')?.addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.download = `${store.slug}-qr.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+  });
+}
+
+async function renderAdminBilling(el, store) {
+  $('#page-title').textContent = 'Subscription';
+  const plans = CONFIG.PLANS;
+  el.innerHTML = `
+    <div class="card">
+      <p>Current plan: <strong>${store.plan}</strong> · Status: <strong>${store.status}</strong></p>
+      ${store.status === 'trial' ? `<p>Trial ends: ${new Date(store.trial_ends_at).toLocaleString()}</p>` : ''}
+      <h3 class="mt-2">Plans (PHP)</h3>
+      <ul>
+        <li><strong>Web only</strong> – ₱1,299 / month</li>
+        <li><strong>Web + 10 NFC cards</strong> – ₱1,499 first month, then ₱1,299</li>
+        <li><strong>Web + 20 NFC cards</strong> – ₱1,699 first month, then ₱1,299</li>
+      </ul>
+      <div class="card mt-2" style="background:#f0fdfa">
+        <p>Pay via GCash:</p>
+        <strong>${CONFIG.GCASH.name}</strong><br>
+        <strong style="font-size:1.2rem">${CONFIG.GCASH.number}</strong>
+        <p class="mt-1 text-muted">After payment, send a screenshot and your store name to the TINPOS owner. Access is activated manually.</p>
+      </div>
+    </div>
+  `;
+}
+
+// ===== CASHIER DASHBOARD =====
+async function viewCashier() {
+  if (!state.staffSession && !localStorage.getItem('tinpos_staff')) {
+    navigate('/');
+    return;
+  }
+  if (!state.staffSession) {
+    state.staffSession = JSON.parse(localStorage.getItem('tinpos_staff'));
+  }
+  const ss = state.staffSession;
+  if (!['cashier', 'waiter', 'admin'].includes(ss.role)) {
+    toast('You do not have cashier access.', 'error');
+    navigate('/');
+    return;
+  }
+
+  // Load store
+  const { data: store } = await supabase.from('stores').select('*').eq('id', ss.storeId).single();
+  state.store = store;
+  if (store?.theme) applyTheme(store.theme);
+
+  if (!isStoreOperational(store)) {
+    render(`<div class="container"><div class="card mt-2"><h2>Store inactive</h2><p>Subscription expired. Contact admin.</p></div></div>`);
+    return;
+  }
+
+  render(`
+    <div class="dash">
+      <aside class="sidebar">
+        <div class="sidebar-brand"><i class="fas fa-cash-register"></i> Cashier</div>
+        <nav class="sidebar-nav">
+          <button class="nav-item active" id="nav-orders">Live Orders</button>
+          <button class="nav-item" id="nav-messages">Messages</button>
+        </nav>
+        <div class="sidebar-footer">
+          <div>${ss.name} · ${ss.role}</div>
+          <div class="text-muted" style="opacity:0.7">${store?.name}</div>
+          <button class="btn btn-sm btn-secondary mt-1" id="btn-staff-logout" style="width:100%">Sign out</button>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="topbar">
+          <h1>Live Orders</h1>
+          <span class="badge ${store.is_open ? 'badge-ready' : 'badge-cancelled'}">${store.is_open ? 'OPEN' : 'CLOSED'}</span>
+        </div>
+        <div class="content" id="cashier-content"></div>
+      </div>
+    </div>
+  `);
+
+  $('#btn-staff-logout')?.addEventListener('click', () => {
+    localStorage.removeItem('tinpos_staff');
+    state.staffSession = null;
+    navigate('/');
+  });
+
+  await loadCashierOrders();
+  subscribeToOrders(ss.storeId);
+}
+
+async function loadCashierOrders() {
+  const el = $('#cashier-content');
+  if (!el) return;
+  const { data: orders } = await supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .eq('store_id', state.staffSession.storeId)
+    .in('status', ['pending_payment', 'paid', 'preparing', 'ready'])
+    .order('created_at', { ascending: true });
+
+  el.innerHTML = `
+    <div class="stats-grid">
+      ${(orders || []).length === 0 ? '<p class="text-muted">No active orders.</p>' : ''}
+    </div>
+    <div class="flex flex-wrap gap-2">
+      ${(orders || []).map(o => orderCard(o)).join('')}
+    </div>
+  `;
+
+  // Bind status buttons
+  $$('[data-status]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      const status = btn.dataset.status;
+      const updates = { status, updated_at: new Date().toISOString() };
+      if (status === 'paid') updates.paid_at = new Date().toISOString();
+      if (status === 'preparing') updates.prepared_at = new Date().toISOString();
+      if (status === 'completed') updates.completed_at = new Date().toISOString();
+
+      await supabase.from('orders').update(updates).eq('id', id);
+
+      // Update shift totals when paid
+      if (status === 'paid' && state.store?.current_shift_id) {
+        const order = (orders || []).find(x => x.id === id);
+        if (order) {
+          await supabase.rpc('noop').catch(() => {}); // placeholder
+          // Manual increment
+          const { data: sh } = await supabase.from('shifts').select('total_sales, total_orders').eq('id', state.store.current_shift_id).single();
+          if (sh) {
+            await supabase.from('shifts').update({
+              total_sales: Number(sh.total_sales) + Number(order.total),
+              total_orders: (sh.total_orders || 0) + 1
+            }).eq('id', state.store.current_shift_id);
+          }
+        }
+      }
+      toast(`Order marked ${status}`, 'success');
+      loadCashierOrders();
+    });
+  });
+
+  $$('[data-print]').forEach(btn => {
+    btn.addEventListener('click', () => printReceipt(btn.dataset.print));
+  });
+}
+
+function orderCard(o) {
+  const items = (o.order_items || []).map(i => `${i.quantity}× ${i.item_name}`).join(', ');
+  return `
+    <div class="card" style="width:100%;max-width:340px">
+      <div class="flex justify-between items-center">
+        <strong>${o.order_number}</strong>
+        <span class="badge badge-${o.status.replace('_','-')}">${o.status}</span>
+      </div>
+      <div class="text-muted" style="font-size:0.85rem">${o.order_type}${o.table_number ? ' · Table ' + o.table_number : ''}</div>
+      <p style="font-size:0.9rem;margin:0.5rem 0">${items}</p>
+      <div class="flex justify-between items-center">
+        <strong>${formatPHP(o.total)}</strong>
+        <div class="flex gap-1 flex-wrap">
+          ${o.status === 'pending_payment' ? `<button class="btn btn-sm btn-primary" data-status="paid" data-id="${o.id}">Mark Paid</button>` : ''}
+          ${o.status === 'paid' ? `<button class="btn btn-sm btn-primary" data-status="preparing" data-id="${o.id}">Preparing</button>` : ''}
+          ${o.status === 'preparing' ? `<button class="btn btn-sm btn-primary" data-status="ready" data-id="${o.id}">Ready</button>` : ''}
+          ${o.status === 'ready' ? `<button class="btn btn-sm btn-primary" data-status="completed" data-id="${o.id}">Complete</button>` : ''}
+          <button class="btn btn-sm btn-secondary" data-print="${o.id}">Print</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function subscribeToOrders(storeId) {
+  supabase
+    .channel('orders-' + storeId)
+    .on('postgres_changes', {
+      event: 'INSERT',
+      schema: 'public',
+      table: 'orders',
+      filter: `store_id=eq.${storeId}`
+    }, (payload) => {
+      playNotificationSound();
+      toast('New order received!', 'success');
+      if (window.navigator.vibrate) window.navigator.vibrate([200, 100, 200]);
+      loadCashierOrders();
+    })
+    .on('postgres_changes', {
+      event: 'UPDATE',
+      schema: 'public',
+      table: 'orders',
+      filter: `store_id=eq.${storeId}`
+    }, () => loadCashierOrders())
+    .subscribe();
+}
+
+async function printReceipt(orderId) {
+  const { data: order } = await supabase.from('orders').select('*, order_items(*)').eq('id', orderId).single();
+  if (!order) return;
+
+  // Try Web Bluetooth (limited support – Chromium + compatible printers)
+  // Fallback: open print dialog with formatted receipt
+  const receiptHtml = `
+    <html><head><title>Receipt ${order.order_number}</title>
+    <style>
+      body { font-family: monospace; width: 280px; margin: 0 auto; font-size: 13px; }
+      h2 { text-align: center; margin: 0 0 8px; }
+      .line { border-top: 1px dashed #000; margin: 8px 0; }
+      .right { text-align: right; }
+      table { width: 100%; }
+    </style></head><body>
+    <h2>${state.store?.name || 'TINPOS'}</h2>
+    <div>Order: ${order.order_number}</div>
+    <div>${order.order_type}${order.table_number ? ' · Table ' + order.table_number : ''}</div>
+    <div>${new Date(order.created_at).toLocaleString()}</div>
+    <div class="line"></div>
+    <table>
+      ${(order.order_items || []).map(i => `
+        <tr><td>${i.quantity}x ${i.item_name}</td><td class="right">${formatPHP(i.unit_price * i.quantity)}</td></tr>
+      `).join('')}
+    </table>
+    <div class="line"></div>
+    <div class="right"><strong>TOTAL: ${formatPHP(order.total)}</strong></div>
+    <div class="line"></div>
+    <p style="text-align:center">Thank you!</p>
+    <script>window.onload=function(){window.print();}</script>
+    </body></html>
+  `;
+  const w = window.open('', '_blank', 'width=320,height=600');
+  w.document.write(receiptHtml);
+  w.document.close();
+
+  // Note for Bluetooth: Web Bluetooth for classic thermal printers is limited.
+  // Recommend using a companion Android WebView app or WebUSB where supported.
+  toast('Print dialog opened. For Bluetooth thermal printers, use Chrome and a compatible ESC/POS printer or a print bridge app.', 'info');
+}
+
+// ===== INVENTORY (staff role) =====
+async function viewInventory() {
+  if (!state.staffSession) {
+    const raw = localStorage.getItem('tinpos_staff');
+    if (raw) state.staffSession = JSON.parse(raw);
+  }
+  if (!state.staffSession || state.staffSession.role !== 'inventory') {
+    navigate('/');
+    return;
+  }
+  // Re-use admin menu renderer with limited chrome
+  const { data: store } = await supabase.from('stores').select('*').eq('id', state.staffSession.storeId).single();
+  state.store = store;
+  render(`
+    <div class="dash">
+      <aside class="sidebar">
+        <div class="sidebar-brand">Inventory</div>
+        <nav class="sidebar-nav">
+          <button class="nav-item active">Menu Items</button>
+        </nav>
+        <div class="sidebar-footer">
+          <div>${state.staffSession.name}</div>
+          <button class="btn btn-sm btn-secondary mt-1" id="btn-staff-logout" style="width:100%">Sign out</button>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="topbar"><h1>Menu / Inventory</h1></div>
+        <div class="content" id="inv-content"></div>
+      </div>
+    </div>
+  `);
+  $('#btn-staff-logout')?.addEventListener('click', () => {
+    localStorage.removeItem('tinpos_staff');
+    state.staffSession = null;
+    navigate('/');
+  });
+  await renderAdminMenu($('#inv-content'), store);
+}
+
+// ===== CUSTOMER STOREFRONT =====
+async function viewStorefront(slug) {
+  const preview = new URLSearchParams(location.hash.split('?')[1] || '').get('preview') === '1';
+
+  const { data: store, error } = await supabase
+    .from('stores')
+    .select('*')
+    .eq('slug', slug)
+    .maybeSingle();
+
+  if (error || !store) {
+    render(`<div class="container"><div class="card mt-2 text-center"><h2>Store not found</h2></div></div>`);
+    return;
+  }
+
+  if (!preview && !store.is_published) {
+    render(`<div class="container"><div class="card mt-2 text-center"><h2>This store is not yet published</h2></div></div>`);
+    return;
+  }
+
+  if (!isStoreOperational(store) && !preview) {
+    render(`<div class="container"><div class="card mt-2 text-center"><h2>Temporarily unavailable</h2><p>Please check back later.</p></div></div>`);
+    return;
+  }
+
+  if (store.theme) applyTheme(store.theme);
+  state.store = store;
+  state.cart = [];
+
+  const { data: items } = await supabase
+    .from('menu_items')
+    .select('*')
+    .eq('store_id', store.id)
+    .eq('is_available', true)
+    .order('sort_order');
+
+  render(`
+    <div class="storefront">
+      <header class="sf-header">
+        <h1>${store.name}</h1>
+        <div class="sf-status">${store.is_open ? '● Open for orders' : '● Currently closed'}</div>
+      </header>
+      <div class="sf-menu" id="menu-list">
+        ${(items || []).length === 0 ? '<p class="text-muted text-center">No items available right now.</p>' : ''}
+        ${(items || []).map(item => `
+          <div class="menu-item" data-id="${item.id}">
+            <div class="menu-item-info">
+              <h3>${item.name}</h3>
+              <p>${item.description || ''}</p>
+            </div>
+            <div class="menu-item-price">
+              ${item.is_promo && item.promo_price ? `<s style="opacity:0.6;font-size:0.85rem">${formatPHP(item.price)}</s><br>${formatPHP(item.promo_price)}` : formatPHP(item.price)}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="cart-bar hidden" id="cart-bar">
+        <span><span id="cart-count">0</span> items · <span id="cart-total">${formatPHP(0)}</span></span>
+        <button class="btn" id="btn-checkout">Checkout</button>
+      </div>
+    </div>
+  `);
+
+  const itemMap = Object.fromEntries((items || []).map(i => [i.id, i]));
+
+  $$('.menu-item').forEach(el => {
+    el.addEventListener('click', () => {
+      if (!store.is_open && !preview) {
+        toast('Store is currently closed.', 'warning');
+        return;
+      }
+      const item = itemMap[el.dataset.id];
+      const price = item.is_promo && item.promo_price ? item.promo_price : item.price;
+      const existing = state.cart.find(c => c.id === item.id);
+      if (existing) existing.qty += 1;
+      else state.cart.push({ id: item.id, name: item.name, price, qty: 1 });
+      updateCartBar();
+    });
+  });
+
+  $('#btn-checkout')?.addEventListener('click', () => showCheckoutModal(store));
+}
+
+function updateCartBar() {
+  const bar = $('#cart-bar');
+  const count = state.cart.reduce((s, c) => s + c.qty, 0);
+  const total = state.cart.reduce((s, c) => s + c.price * c.qty, 0);
+  if (count === 0) {
+    bar?.classList.add('hidden');
+    return;
+  }
+  bar?.classList.remove('hidden');
+  $('#cart-count').textContent = count;
+  $('#cart-total').textContent = formatPHP(total);
+}
+
+function showCheckoutModal(store) {
+  const total = state.cart.reduce((s, c) => s + c.price * c.qty, 0);
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal">
+      <h2>Checkout</h2>
+      <div class="mb-2">
+        ${state.cart.map(c => `<div class="flex justify-between"><span>${c.qty}× ${c.name}</span><span>${formatPHP(c.price * c.qty)}</span></div>`).join('')}
+        <div class="flex justify-between mt-1"><strong>Total</strong><strong>${formatPHP(total)}</strong></div>
+      </div>
+      <form id="checkout-form">
+        <div class="form-group">
+          <label>Order type</label>
+          <select name="order_type" required>
+            <option value="dine_in">Dine-in</option>
+            ${store.takeout_enabled ? '<option value="takeout">Take-out</option>' : ''}
+            ${store.delivery_enabled ? '<option value="delivery">Delivery</option>' : ''}
+          </select>
+        </div>
+        <div class="form-group" id="table-group">
+          <label>Table number</label>
+          <input name="table_number" placeholder="e.g. 5" />
+        </div>
+        <div class="form-group">
+          <label>Your name (optional)</label>
+          <input name="customer_name" />
+        </div>
+        <div class="form-group">
+          <label>Notes</label>
+          <textarea name="customer_notes" rows="2" placeholder="Allergies, requests…"></textarea>
+        </div>
+        <p class="text-muted" style="font-size:0.85rem">
+          <strong>Payment first:</strong> Please pay at the counter (or send GCash proof via the chat after ordering for delivery). You will receive a claiming number.
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="co-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">Place Order</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  $('#co-cancel', overlay).onclick = () => overlay.remove();
+
+  const typeSelect = $('[name=order_type]', overlay);
+  const tableGroup = $('#table-group', overlay);
+  typeSelect.onchange = () => {
+    tableGroup.style.display = typeSelect.value === 'dine_in' ? 'block' : 'none';
+  };
+
+  $('#checkout-form', overlay).onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const order_type = fd.get('order_type');
+
+    // Generate order number client-side fallback
+    let order_number;
+    try {
+      const { data } = await supabase.rpc('generate_order_number', { p_store_id: store.id });
+      order_number = data;
+    } catch {
+      order_number = new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' + Math.floor(Math.random() * 9000 + 1000);
+    }
+
+    const { data: order, error } = await supabase.from('orders').insert({
+      store_id: store.id,
+      shift_id: store.current_shift_id,
+      order_number,
+      order_type,
+      status: 'pending_payment',
+      table_number: order_type === 'dine_in' ? fd.get('table_number') : null,
+      customer_name: fd.get('customer_name') || null,
+      customer_notes: fd.get('customer_notes') || null,
+      subtotal: total,
+      total
+    }).select().single();
+
+    if (error) {
+      toast(error.message, 'error');
+      return;
+    }
+
+    const orderItems = state.cart.map(c => ({
+      order_id: order.id,
+      menu_item_id: c.id,
+      item_name: c.name,
+      unit_price: c.price,
+      quantity: c.qty
+    }));
+    await supabase.from('order_items').insert(orderItems);
+
+    state.cart = [];
+    updateCartBar();
+    overlay.remove();
+
+    // Success screen
+    const success = document.createElement('div');
+    success.className = 'modal-overlay';
+    success.innerHTML = `
+      <div class="modal text-center">
+        <h2>Order placed!</h2>
+        <p style="font-size:1.8rem;font-weight:700;color:var(--primary);margin:1rem 0">${order_number}</p>
+        <p>Please <strong>pay at the counter</strong> and show this number.</p>
+        ${order_type === 'dine_in' ? `<p>Table: ${fd.get('table_number') || '—'}</p>` : ''}
+        ${order_type === 'takeout' ? `<p>Show this claiming number when picking up.</p>` : ''}
+        ${order_type === 'delivery' ? `<p>Pay first, then send proof of payment using the message button below so we can start preparing.</p>
+          <button class="btn btn-primary mt-1" id="btn-msg-cashier">Message Cashier</button>` : ''}
+        <button class="btn btn-secondary mt-2" id="btn-done">Done</button>
+      </div>
+    `;
+    document.body.appendChild(success);
+    $('#btn-done', success).onclick = () => success.remove();
+    $('#btn-msg-cashier', success)?.addEventListener('click', () => {
+      success.remove();
+      showCustomerMessage(store, order);
+    });
+  };
+}
+
+function showCustomerMessage(store, order) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal">
+      <h2>Message Cashier</h2>
+      <p class="text-muted">Order ${order.order_number}</p>
+      <form id="msg-form">
+        <div class="form-group">
+          <label>Your message / payment proof note</label>
+          <textarea name="body" rows="3" required placeholder="I paid via GCash. Ref: ..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="msg-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">Send</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  $('#msg-cancel', overlay).onclick = () => overlay.remove();
+  $('#msg-form', overlay).onsubmit = async (e) => {
+    e.preventDefault();
+    const body = new FormData(e.target).get('body');
+    await supabase.from('messages').insert({
+      store_id: store.id,
+      order_id: order.id,
+      sender_type: 'customer',
+      sender_name: order.customer_name || 'Customer',
+      body
+    });
+    toast('Message sent to cashier.', 'success');
+    overlay.remove();
+  };
+}
+
+// ===== OWNER DASHBOARD =====
+async function viewOwner() {
+  await getSession();
+  if (!state.user || !state.isOwner) {
+    toast('Owner access only.', 'error');
+    navigate('/');
+    return;
+  }
+
+  const { data: stores } = await supabase.from('stores').select('*').order('created_at', { ascending: false });
+
+  render(`
+    <div class="dash">
+      <aside class="sidebar">
+        <div class="sidebar-brand"><i class="fas fa-shield-alt"></i> TINPOS Owner</div>
+        <nav class="sidebar-nav">
+          <button class="nav-item active">All Stores</button>
+        </nav>
+        <div class="sidebar-footer">
+          <div>${state.user.email}</div>
+          <button class="btn btn-sm btn-secondary mt-1" id="btn-logout" style="width:100%">Sign out</button>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="topbar"><h1>Manage Subscriptions</h1></div>
+        <div class="content">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Store</th><th>Slug</th><th>Status</th><th>Plan</th><th>Trial / Period End</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(stores || []).map(s => `
+                  <tr>
+                    <td>${s.name}</td>
+                    <td>${s.slug}</td>
+                    <td><span class="badge badge-${s.status === 'active' || s.status === 'trial' ? 'ready' : 'cancelled'}">${s.status}</span></td>
+                    <td>${s.plan}</td>
+                    <td>${s.status === 'trial' ? new Date(s.trial_ends_at).toLocaleDateString() : (s.current_period_end ? new Date(s.current_period_end).toLocaleDateString() : '—')}</td>
+                    <td>
+                      <select class="owner-action" data-id="${s.id}" style="width:auto;padding:0.3rem 0.5rem">
+                        <option value="">Action…</option>
+                        <option value="activate">Activate (30 days)</option>
+                        <option value="suspend">Suspend</option>
+                        <option value="hold">Hold</option>
+                        <option value="resume">Resume / Continue</option>
+                        <option value="extend_trial">Extend trial +2 days</option>
+                      </select>
+                    </td>
+                  </tr>
+                `).join('') || '<tr><td colspan="6">No stores yet.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  `);
+
+  $('#btn-logout')?.addEventListener('click', async () => {
+    await supabase.auth.signOut();
+    navigate('/');
+  });
+
+  $$('.owner-action').forEach(sel => {
+    sel.addEventListener('change', async () => {
+      const id = sel.dataset.id;
+      const action = sel.value;
+      if (!action) return;
+      const updates = {};
+      if (action === 'activate') {
+        updates.status = 'active';
+        updates.current_period_start = new Date().toISOString();
+        updates.current_period_end = new Date(Date.now() + 30 * 86400000).toISOString();
+      } else if (action === 'suspend') updates.status = 'suspended';
+      else if (action === 'hold') updates.status = 'held';
+      else if (action === 'resume') {
+        updates.status = 'active';
+        updates.current_period_end = new Date(Date.now() + 30 * 86400000).toISOString();
+      } else if (action === 'extend_trial') {
+        updates.status = 'trial';
+        updates.trial_ends_at = new Date(Date.now() + 2 * 86400000).toISOString();
+      }
+      await supabase.from('stores').update(updates).eq('id', id);
+      await supabase.from('subscription_events').insert({
+        store_id: id,
+        event_type: action,
+        performed_by: state.user.id,
+        notes: `Owner action: ${action}`
+      });
+      toast(`Store updated: ${action}`, 'success');
+      viewOwner();
+    });
+  });
+}
+
+// ===== TERMS & PRIVACY =====
+function viewTerms() {
+  render(`
+    <div class="container" style="max-width:720px;padding:2rem 1rem">
+      <h1>Terms and Conditions</h1>
+      <p class="text-muted">Last updated: December 2026</p>
+      <div class="card mt-2">
+        <p>By using TINPOS you agree to these terms. TINPOS is a software-as-a-service point-of-sale platform provided on an as-is basis.</p>
+        <p class="mt-1">You are responsible for the accuracy of menu prices, tax compliance, and lawful operation of your business under Philippine law. TINPOS does not process card payments; settlement is handled between you and your customers (cash, GCash, etc.).</p>
+        <p class="mt-1">Subscription fees are prepaid. Trial periods are limited. We may suspend accounts for non-payment or abuse. Data retention for orders is approximately three (3) days after which order records are automatically deleted to manage storage.</p>
+        <p class="mt-1">You retain ownership of your business data. We implement reasonable security measures; however, no system is perfectly secure. Report vulnerabilities responsibly.</p>
+        <p class="mt-1">These terms are governed by the laws of the Republic of the Philippines.</p>
+      </div>
+      <p class="mt-2"><a href="#/">← Back</a></p>
+    </div>
+  `);
+}
+
+function viewPrivacy() {
+  render(`
+    <div class="container" style="max-width:720px;padding:2rem 1rem">
+      <h1>Privacy Policy</h1>
+      <p class="text-muted">Last updated: December 2026</p>
+      <div class="card mt-2">
+        <p>We collect account information (email via Google Sign-In), store configuration, staff usernames, and order data necessary to provide the POS service.</p>
+        <p class="mt-1">Order data is retained for a short period (approximately 3 days) then automatically removed. We do not sell personal data.</p>
+        <p class="mt-1">Authentication is handled by Supabase and Google. Payment confirmation for subscriptions is performed manually via GCash; we do not store full payment instrument details.</p>
+        <p class="mt-1">For questions contact the platform operator.</p>
+      </div>
+      <p class="mt-2"><a href="#/">← Back</a></p>
+    </div>
+  `);
+}
+
+// ===== ROUTER =====
+async function router() {
+  await getSession();
+  const { path, parts } = getRoute();
+
+  // Restore staff session
+  if (!state.staffSession) {
+    const raw = localStorage.getItem('tinpos_staff');
+    if (raw) {
+      try { state.staffSession = JSON.parse(raw); } catch { /* ignore */ }
+    }
+  }
+
+  if (path === '/' || path === '') {
+    if (state.user && state.isOwner) { navigate('/owner'); return; }
+    if (state.user) { navigate('/admin'); return; }
+    if (state.staffSession) {
+      if (state.staffSession.role === 'inventory') navigate('/inventory');
+      else navigate('/cashier');
+      return;
+    }
+    viewLogin();
+    return;
+  }
+
+  if (path === '/admin') { await viewAdmin(); return; }
+  if (path === '/cashier') { await viewCashier(); return; }
+  if (path === '/inventory') { await viewInventory(); return; }
+  if (path === '/owner') { await viewOwner(); return; }
+  if (path === '/order' && parts[1]) { await viewStorefront(parts[1]); return; }
+  if (path === '/terms') { viewTerms(); return; }
+  if (path === '/privacy') { viewPrivacy(); return; }
+
+  // Fallback
+  navigate('/');
+}
+
+// Boot
+(async function init() {
+  // Update config with provided keys
+  if (CONFIG.SUPABASE_URL.includes('YOUR_')) {
+    // keys already injected below in final step
+  }
+  await router();
+})();
+  </script>
+</body>
+</html>
